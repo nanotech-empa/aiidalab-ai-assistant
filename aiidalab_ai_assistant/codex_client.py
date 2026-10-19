@@ -1,0 +1,135 @@
+"""Codex app-server client for ChatGPT subscription authentication."""
+
+import json
+import queue
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from .client import AIServiceError
+
+
+def find_codex():
+    if executable := shutil.which("codex"):
+        return executable
+    matches = sorted(Path.home().glob(".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"), reverse=True)
+    if matches:
+        return str(matches[0])
+    raise AIServiceError("Codex is not installed in this AiiDAlab environment.")
+
+
+class CodexAppServer:
+    def __init__(self, executable=None, timeout=30):
+        self.timeout = timeout
+        self._next_id = 0
+        self._pending = {}
+        self._notifications = queue.Queue()
+        self._lock = threading.Lock()
+        self._thread_id = None
+        self._process = subprocess.Popen(
+            [executable or find_codex(), "app-server", "--stdio"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, bufsize=1,
+        )
+        threading.Thread(target=self._read, daemon=True).start()
+        self.request("initialize", {"clientInfo": {
+            "name": "aiidalab_ai_support", "title": "AiiDAlab AI Support", "version": "0.2.0"
+        }})
+        self.notify("initialized")
+
+    def _read(self):
+        for line in self._process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            waiter = self._pending.get(message.get("id"))
+            if waiter:
+                waiter.put(message)
+            elif "method" in message:
+                self._notifications.put(message)
+
+    def _send(self, message):
+        if self._process.poll() is not None:
+            raise AIServiceError("The Codex service stopped unexpectedly.")
+        self._process.stdin.write(json.dumps(message) + "\n")
+        self._process.stdin.flush()
+
+    def request(self, method, params=None):
+        with self._lock:
+            request_id = self._next_id
+            self._next_id += 1
+            waiter = queue.Queue(maxsize=1)
+            self._pending[request_id] = waiter
+            self._send({"method": method, "id": request_id, "params": params or {}})
+        try:
+            response = waiter.get(timeout=self.timeout)
+        except queue.Empty as exc:
+            raise AIServiceError(f"Codex timed out while handling {method}.") from exc
+        finally:
+            self._pending.pop(request_id, None)
+        if error := response.get("error"):
+            raise AIServiceError(error.get("message", str(error)))
+        return response.get("result", {})
+
+    def notify(self, method, params=None):
+        self._send({"method": method, "params": params or {}})
+
+    def account(self):
+        return self.request("account/read", {"refreshToken": False}).get("account") or {}
+
+    def start_device_login(self):
+        return self.request("account/login/start", {"type": "chatgptDeviceCode"})
+
+    def wait_for_login(self, login_id, timeout=600):
+        while True:
+            try:
+                message = self._notifications.get(timeout=timeout)
+            except queue.Empty as exc:
+                raise AIServiceError("ChatGPT sign-in timed out.") from exc
+            if message.get("method") == "account/login/completed":
+                params = message.get("params", {})
+                if params.get("loginId") == login_id:
+                    if not params.get("success"):
+                        raise AIServiceError(params.get("error") or "Sign-in failed.")
+                    return
+
+    def ask(self, prompt):
+        if not self._thread_id:
+            result = self.request("thread/start", {
+                "cwd": "/home/jovyan", "approvalPolicy": "never",
+                "sandbox": "read-only", "serviceName": "aiidalab_ai_support",
+            })
+            self._thread_id = result["thread"]["id"]
+        self.request("turn/start", {
+            "threadId": self._thread_id,
+            "input": [{"type": "text", "text": prompt}],
+            "cwd": "/home/jovyan", "approvalPolicy": "never",
+            "sandboxPolicy": {"type": "readOnly"},
+            "effort": "medium",
+        })
+        parts = []
+        while True:
+            try:
+                message = self._notifications.get(timeout=180)
+            except queue.Empty as exc:
+                raise AIServiceError("Codex did not finish in time.") from exc
+            if message.get("method") == "item/agentMessage/delta":
+                parts.append(message.get("params", {}).get("delta", ""))
+            elif message.get("method") == "turn/completed":
+                turn = message.get("params", {}).get("turn", {})
+                if turn.get("status") == "failed":
+                    raise AIServiceError((turn.get("error") or {}).get("message", "Codex turn failed."))
+                break
+        answer = "".join(parts).strip()
+        if not answer:
+            raise AIServiceError("Codex returned no text response.")
+        return answer
+
+    def new_conversation(self):
+        self._thread_id = None
+
+    def close(self):
+        if self._process.poll() is None:
+            self._process.terminate()
