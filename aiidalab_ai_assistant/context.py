@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 from importlib.resources import files
 from pathlib import Path
@@ -17,16 +19,30 @@ def _chunks(text: str, source: str) -> list[tuple[str, str]]:
 def retrieve(query: str, limit: int = 5) -> str:
     terms = set(TOKEN_RE.findall(query.lower()))
     ranked = []
-    live = Path("/home/jovyan/opt/aiida-aiidalab-dev/aiidalab-user-support/memory/topics")
-    knowledge = live if live.is_dir() else files("aiidalab_ai_assistant").joinpath("knowledge")
-    for entry in knowledge.iterdir():
-        if entry.name.endswith(".md"):
-            for source, chunk in _chunks(entry.read_text(), entry.name):
+    configured = os.environ.get("AIIDALAB_ASSISTANT_MEMORY")
+    roots = (
+        [Path(p) for p in configured.split(os.pathsep)]
+        if configured
+        else [
+            Path.home() / "opt/aiida-aiidalab-dev/aiidalab-user-support/memory/topics",
+            Path.home() / "opt/aiida-aiidalab-dev/aiida-aiidalab-dev/memory/topics",
+        ]
+    )
+    roots = [p for p in roots if p.is_dir()]
+    roots.append(files("aiidalab_ai_assistant").joinpath("knowledge"))
+    for root in roots:
+        for entry in root.iterdir():
+            if not entry.name.endswith(".md"):
+                continue
+            text = entry.read_text()
+            source = entry.name + "@" + hashlib.sha256(text.encode()).hexdigest()[:12]
+            for chunk_source, chunk in _chunks(text, source):
                 words = TOKEN_RE.findall(chunk.lower())
                 score = sum(3 if word in terms else 0 for word in set(words))
                 score += sum(1 for term in terms if term in chunk.lower())
-                ranked.append((score, source, chunk))
+                if score:
+                    ranked.append((score, chunk_source, chunk))
     selected = sorted(ranked, reverse=True)[:limit]
     return "\n\n".join(
         f"[Memory source: {source}]\n{chunk}" for _, source, chunk in selected
-    )
+    )[:18000]

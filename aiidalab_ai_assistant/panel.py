@@ -1,0 +1,622 @@
+"""Reusable chat panel for Home and scientific applications."""
+
+import asyncio
+import html
+import json
+import re
+import threading
+from concurrent.futures import Future
+from urllib.parse import parse_qs, urlparse
+
+import ipywidgets as ipw
+
+from .codex_client import CodexAppServer
+from .providers import APIProvider
+from .service import AssistantService
+from .sessions import SessionStore
+
+
+def render_text(text):
+    escaped = html.escape(text)
+
+    def link(match):
+        label, url = match.groups()
+        if urlparse(html.unescape(url)).scheme not in {"", "http", "https"}:
+            return label
+        return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
+
+    return re.sub(r"\[([^\]]+)\]\(([^\s)]+)\)", link, escaped)
+
+
+class AssistantPanel(ipw.VBox):
+    def __init__(
+        self,
+        adapter=None,
+        store=None,
+        session_id=None,
+        apps_url="../",
+        apps_root=None,
+        autoconnect=True,
+    ):
+        self._owner = threading.get_ident()
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
+        self._adapter, self._apps_url, self._apps_root = adapter, apps_url, apps_root
+        if adapter:
+            adapter.dispatch = self._dispatch
+        self.store = store or SessionStore()
+        if session_id is None:
+            from IPython import get_ipython
+
+            shell = get_ipython()
+            url = shell.user_ns.get("jupyter_notebook_url", "") if shell else ""
+            session_id = parse_qs(urlparse(url).query).get("assistant_session", [None])[
+                0
+            ]
+        self.service = AssistantService(
+            adapter, self.store, session_id, apps_url, apps_root
+        )
+        self._codex = None
+        self._catalog = []
+        self._autoconnect = autoconnect
+        self._busy = False
+        self._loading = True
+        self.provider = ipw.Dropdown(
+            description="Provider",
+            options=[
+                ("ChatGPT / Codex", "codex"),
+                ("OpenAI API", "openai"),
+                ("Anthropic API", "anthropic"),
+            ],
+        )
+        self.model = ipw.Combobox(
+            description="Model", ensure_option=False, layout=ipw.Layout(width="360px")
+        )
+        self.effort = ipw.Dropdown(
+            description="Thinking", options=[("Provider default", "default")]
+        )
+        self.model.add_class("assistant-model")
+        self.effort.add_class("assistant-thinking")
+        self.refresh_models = ipw.Button(description="Refresh models", icon="refresh")
+        self.endpoint = ipw.Text(
+            description="API URL",
+            value="https://api.openai.com/v1",
+            layout=ipw.Layout(width="95%"),
+        )
+        self.api_key = ipw.Password(
+            description="API key", placeholder="Held only in this panel"
+        )
+        self.sign_in = ipw.Button(description="Sign in with ChatGPT")
+        self.account_status = ipw.HTML()
+        self.connection = ipw.Accordion(
+            children=[
+                ipw.VBox(
+                    [self.sign_in, self.account_status, self.endpoint, self.api_key]
+                )
+            ],
+            titles=("Connection",),
+            selected_index=None,
+        )
+        self.sessions = ipw.Dropdown(
+            description="Conversation", layout=ipw.Layout(width="65%")
+        )
+        self.refresh = ipw.Button(
+            description="Continue",
+            tooltip="Reload the conversation selected in another app",
+        )
+        self.new = ipw.Button(description="New chat")
+        self.question = ipw.Textarea(
+            placeholder="Ask about calculations, apps, or the settings in this view…",
+            layout=ipw.Layout(width="100%", height="85px"),
+        )
+        self.send = ipw.Button(description="Send", button_style="primary")
+        self.stop = ipw.Button(description="Stop", disabled=True)
+        self.status = ipw.HTML()
+        self.transcript = ipw.HTML(
+            layout=ipw.Layout(max_height="420px", overflow="auto")
+        )
+        self.actions = ipw.VBox()
+        self.correction_button = ipw.Button(
+            description="Suggest a memory correction", layout=ipw.Layout(width="auto")
+        )
+        self.correction_output = ipw.VBox()
+        super().__init__(
+            [
+                ipw.HTML("<h3>AiiDAlab assistant</h3>"),
+                ipw.HBox(
+                    [self.sessions, self.refresh, self.new],
+                    layout=ipw.Layout(flex_flow="row wrap"),
+                ),
+                ipw.HBox(
+                    [self.provider, self.model, self.effort, self.refresh_models],
+                    layout=ipw.Layout(flex_flow="row wrap"),
+                ),
+                self.connection,
+                self.transcript,
+                self.question,
+                ipw.HBox([self.send, self.stop]),
+                self.status,
+                self.actions,
+                self.correction_button,
+                self.correction_output,
+            ]
+        )
+        self.add_class("aiidalab-assistant")
+        self._load_settings()
+        self._refresh_sessions()
+        self._render()
+        self._loading = False
+        self.send.on_click(self._send_question)
+        self.stop.on_click(lambda _: self.service.cancel.set())
+        self.refresh.on_click(lambda _: self._select(self.store.active()))
+        self.new.on_click(self._new_chat)
+        self.sessions.observe(self._session_changed, names="value")
+        self.provider.observe(self._provider_changed, names="value")
+        self.model.observe(self._model_changed, names="value")
+        self.effort.observe(self._save_settings, names="value")
+        self.endpoint.observe(self._save_settings, names="value")
+        self.refresh_models.on_click(lambda _: self._background(self._fetch_models))
+        self.sign_in.on_click(lambda _: self._background(self._login))
+        self.correction_button.on_click(self._correction)
+        self._attach_selection()
+        if autoconnect and self._loop is not None and self.provider.value == "codex":
+            self._background(self._fetch_models)
+
+    def _dispatch(self, callback):
+        if threading.get_ident() == self._owner:
+            return callback()
+        if self._loop is None:
+            raise RuntimeError("GUI operations need a running notebook event loop")
+        future = Future()
+
+        def execute():
+            if future.set_running_or_notify_cancel():
+                try:
+                    future.set_result(callback())
+                except BaseException as exc:
+                    future.set_exception(exc)
+
+        self._loop.call_soon_threadsafe(execute)
+        try:
+            return future.result(timeout=60)
+        except TimeoutError:
+            future.cancel()
+            raise
+
+    def _background(self, callback):
+        def run():
+            try:
+                callback()
+            except Exception as exc:
+                error = f"<p>{html.escape(str(exc))}</p>"
+                self._dispatch(lambda: setattr(self.status, "value", error))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _client(self):
+        if self.provider.value == "codex":
+            if self._codex is None:
+                self._codex = CodexAppServer()
+            return self._codex
+        return APIProvider(self.provider.value, self.api_key.value, self.endpoint.value)
+
+    def _load_settings(self):
+        settings = self.store.settings(self.service.session_id)
+        self.provider.value = settings.get("provider", "codex")
+        self.model.value = settings.get("model", "")
+        self.endpoint.value = settings.get(
+            "endpoint",
+            "https://api.anthropic.com/v1"
+            if self.provider.value == "anthropic"
+            else "https://api.openai.com/v1",
+        )
+        effort = settings.get("effort", "default")
+        self.effort.options = [("Provider default", "default")] + (
+            [(effort, effort)] if effort != "default" else []
+        )
+        self.effort.value = effort
+
+    def _save_settings(self, _=None):
+        if not self._loading:
+            self.store.configure(
+                self.service.session_id,
+                provider=self.provider.value,
+                model=self.model.value,
+                effort=self.effort.value,
+                endpoint=self.endpoint.value,
+            )
+
+    def _provider_changed(self, _):
+        if self._loading:
+            return
+        self._catalog = []
+        self.api_key.value = ""
+        self.model.options = []
+        self.model.value = ""
+        self.endpoint.value = (
+            "https://api.anthropic.com/v1"
+            if self.provider.value == "anthropic"
+            else "https://api.openai.com/v1"
+        )
+        self._model_changed()
+        self._save_settings()
+
+    def _model_changed(self, _=None):
+        if self._loading:
+            return
+        current = self.effort.value
+        entry = next((m for m in self._catalog if m["id"] == self.model.value), None)
+        levels = entry["efforts"] if entry else []
+        if self.provider.value == "openai" and not levels:
+            # The OpenAI /models catalog does not advertise effort support.
+            # Send the user's exact selection and surface rejection; never downgrade.
+            levels = [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+            ]
+        self.effort.options = [("Provider default", "default")] + [
+            (e, e) for e in levels
+        ]
+        self.effort.value = current if current in ["default", *levels] else "default"
+        if current != self.effort.value:
+            self.status.value = (
+                f"<small>{html.escape(current)} is unavailable for this model. "
+                "Thinking is set to provider default.</small>"
+            )
+        self._save_settings()
+
+    def _fetch_models(self):
+        provider = self._dispatch(self._client)
+        connection = self._dispatch(lambda: (self.provider.value, self.endpoint.value))
+        catalog = provider.models()
+        account = (
+            bool(provider.account()) if isinstance(provider, CodexAppServer) else None
+        )
+
+        def apply():
+            if connection != (self.provider.value, self.endpoint.value):
+                return
+            previous_effort = self.effort.value
+            self._catalog = catalog
+            self.model.options = [m["id"] for m in catalog]
+            if not self.model.value and catalog:
+                self.model.value = next(
+                    (m["id"] for m in catalog if m.get("default")), catalog[0]["id"]
+                )
+            self._model_changed()
+            if account is not None:
+                self.account_status.value = (
+                    "Signed in" if account else "Sign in to use ChatGPT"
+                )
+            if previous_effort == self.effort.value:
+                self.status.value = (
+                    "<small>Model catalog refreshed. Account access is checked "
+                    "when a request runs.</small>"
+                )
+
+        self._dispatch(apply)
+
+    def _login(self):
+        client = self._dispatch(self._client)
+        if not isinstance(client, CodexAppServer):
+            raise ValueError("Choose ChatGPT / Codex for browser sign-in")
+        login = client.start_device_login()
+        self._dispatch(
+            lambda: setattr(
+                self.account_status,
+                "value",
+                f'<a href="{html.escape(login["verificationUrl"], quote=True)}" '
+                f'target="_blank">Sign in</a> · code {html.escape(login["userCode"])}',
+            )
+        )
+        client.wait_for_login(login["loginId"])
+        self._fetch_models()
+
+    def _refresh_sessions(self):
+        loading = self._loading
+        self._loading = True
+        try:
+            self.sessions.options = [(title, sid) for sid, title in self.store.list()]
+            self.sessions.value = self.service.session_id
+        finally:
+            self._loading = loading
+
+    def _session_changed(self, change):
+        if not self._loading and change["new"] != self.service.session_id:
+            self._select(change["new"])
+
+    def _new_chat(self, _=None):
+        if self._busy:
+            return
+        sid = self.store.create()
+        self.store.configure(
+            sid,
+            provider=self.provider.value,
+            model=self.model.value,
+            effort=self.effort.value,
+            endpoint=self.endpoint.value,
+        )
+        self._select(sid)
+
+    def _select(self, sid):
+        if self._busy:
+            return
+        previous_connection = (self.provider.value, self.endpoint.value)
+        self._loading = True
+        try:
+            self.store.select(sid)
+            self.service = AssistantService(
+                self._adapter, self.store, sid, self._apps_url, self._apps_root
+            )
+            self._load_settings()
+            if previous_connection != (self.provider.value, self.endpoint.value):
+                self.api_key.value = ""
+                self._catalog = []
+                self.model.options = []
+            self._refresh_sessions()
+            self.actions.children = []
+            self._render()
+        finally:
+            self._loading = False
+        if self._catalog:
+            self._model_changed()
+        self._attach_selection()
+        if (
+            self._autoconnect
+            and self._loop is not None
+            and self.provider.value == "codex"
+        ):
+            self._background(self._fetch_models)
+
+    def _attach_selection(self):
+        from .operations import profile_name
+
+        settings = self.store.settings(self.service.session_id)
+        if settings.get("profile") and settings["profile"] != profile_name():
+            self.status.value = (
+                "This conversation belongs to another AiiDA profile. "
+                "Start a new chat for this profile."
+            )
+            return
+        selection = settings.get("selection", {})
+        if (
+            self._adapter
+            and selection.get("app") == self._adapter.app_id
+            and selection.get("process_uuid")
+        ):
+            try:
+                self._adapter.select_process(selection["process_uuid"])
+            except Exception as exc:
+                self.status.value = html.escape(str(exc))
+
+    def _render(self):
+        chunks = []
+        for event in self.store.history(self.service.session_id):
+            if event["role"] == "tool":
+                chunks.append(
+                    "<details><summary>"
+                    + html.escape(event["metadata"].get("tool", "Action"))
+                    + "</summary><pre>"
+                    + html.escape(event["content"])
+                    + "</pre></details>"
+                )
+            else:
+                meta = event["metadata"]
+                label = event["role"].capitalize()
+                if meta.get("model"):
+                    label += (
+                        f" · {meta['model']} · thinking: "
+                        f"{meta.get('effort', 'default')}"
+                    )
+                chunks.append(
+                    f"<p><b>{html.escape(label)}</b></p>"
+                    f'<div style="white-space:pre-wrap">'
+                    f"{render_text(event['content'])}</div>"
+                )
+        self.transcript.value = "".join(chunks)
+
+    def _set_busy(self, busy):
+        self._busy = busy
+        for widget in [
+            self.send,
+            self.new,
+            self.refresh,
+            self.sessions,
+            self.provider,
+            self.model,
+            self.effort,
+            self.endpoint,
+            self.api_key,
+            self.refresh_models,
+            self.sign_in,
+            self.correction_button,
+        ]:
+            widget.disabled = busy
+        self.stop.disabled = not busy
+
+    def _send_question(self, _):
+        question = self.question.value.strip()
+        if not question or self._busy:
+            return
+        try:
+            provider = self._client()
+            model, effort = self.model.value, self.effort.value
+            if not model:
+                raise ValueError("Select a model first")
+        except Exception as exc:
+            self.status.value = html.escape(str(exc))
+            return
+        self._save_settings()
+        self._set_busy(True)
+        self.question.value = ""
+        self.actions.children = []
+        self.status.value = (
+            f"<small>Using {html.escape(model)} · thinking: "
+            f"{html.escape(effort)}</small>"
+        )
+
+        def answer():
+            try:
+                result = self.service.answer(
+                    question,
+                    provider,
+                    model,
+                    effort,
+                    lambda tool: self._dispatch(
+                        lambda: setattr(
+                            self.status,
+                            "value",
+                            "<small>" + html.escape(tool) + "…</small>",
+                        )
+                    ),
+                )
+                self._dispatch(
+                    lambda: setattr(
+                        self.status,
+                        "value",
+                        f"<small>{html.escape(result['model'])} · thinking: "
+                        f"{html.escape(result['effort'])}</small>",
+                    )
+                )
+            finally:
+
+                def finished():
+                    self._set_busy(False)
+                    self._render()
+                    self._refresh_sessions()
+                    self._show_actions()
+
+                self._dispatch(finished)
+
+        self._background(answer)
+
+    def _show_actions(self):
+        widgets = []
+        for token, (name, args) in self.service.registry.pending.items():
+            button = ipw.Button(
+                description=f"Execute {name}",
+                button_style="warning",
+                layout=ipw.Layout(width="auto"),
+            )
+
+            def execute(_, token=token, button=button):
+                button.disabled = True
+
+                def work():
+                    result = self.service.approve(token)
+                    self._dispatch(
+                        lambda: setattr(
+                            self.status, "value", html.escape(json.dumps(result))
+                        )
+                    )
+                    self._dispatch(self._render)
+
+                self._background(work)
+
+            button.on_click(execute)
+            widgets.extend(
+                [
+                    ipw.HTML(
+                        "<pre>" + html.escape(json.dumps(args, indent=2)) + "</pre>"
+                    ),
+                    button,
+                ]
+            )
+        self.actions.children = widgets
+
+    def _correction(self, _):
+        from .feedback import prepare_draft, publish_draft
+        from .tools import ToolRegistry
+
+        correction = ipw.Textarea(description="Correction")
+        evidence = ipw.Textarea(description="Evidence")
+        preview = ipw.Textarea(
+            disabled=True, layout=ipw.Layout(width="100%", height="230px")
+        )
+        prepare = ipw.Button(description="Prepare memory diff")
+        publish = ipw.Button(description="Open draft PR", disabled=True)
+        status = ipw.HTML()
+        draft = {}
+
+        def prepare_clicked(_):
+            events = self.store.history(self.service.session_id)
+            questions = [e["content"] for e in events if e["role"] == "user"]
+            answers = [e["content"] for e in events if e["role"] == "assistant"]
+            if not questions or not answers or not correction.value.strip():
+                status.value = "Ask a question first, then enter a correction."
+                return
+            provider = self._client()
+            model, effort = self.model.value, self.effort.value
+            corrected, source = correction.value, evidence.value
+            prepare.disabled = publish.disabled = True
+            self._set_busy(True)
+
+            def work():
+                try:
+
+                    def generate(prompt):
+                        return provider.answer(
+                            "Curate the supplied correction. Return JSON only.",
+                            [{"role": "user", "content": prompt}],
+                            ToolRegistry(),
+                            model,
+                            effort,
+                        )["text"]
+
+                    result = prepare_draft(
+                        questions[-1],
+                        answers[-1],
+                        corrected,
+                        source,
+                        generate=generate,
+                    )
+                    draft["value"] = result
+
+                    def show():
+                        preview.value = result.diff
+                        publish.disabled = False
+                        status.value = "Review this diff before opening its draft PR."
+
+                    self._dispatch(show)
+                finally:
+                    self._dispatch(lambda: setattr(prepare, "disabled", False))
+                    self._dispatch(lambda: self._set_busy(False))
+
+            self._background(work)
+
+        def publish_clicked(_):
+            publish.disabled = True
+
+            def work():
+                url = publish_draft(draft["value"])
+                self._dispatch(
+                    lambda: setattr(status, "value", render_text(f"[Draft PR]({url})"))
+                )
+
+            self._background(work)
+
+        prepare.on_click(prepare_clicked)
+        publish.on_click(publish_clicked)
+        self.correction_output.children = [
+            correction,
+            evidence,
+            prepare,
+            preview,
+            publish,
+            status,
+        ]
+
+    def close(self):
+        if hasattr(self, "service"):
+            self.service.cancel.set()
+        if getattr(self, "_codex", None):
+            self._codex.close()
+        super().close()

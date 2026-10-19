@@ -1,6 +1,8 @@
-"""A memory-grounded, read-only AiiDAlab support assistant."""
+"""Shared AiiDAlab conversations and application tools."""
 
-from .app import SupportAssistantApp
+from .panel import AssistantPanel
 
-__all__ = ["SupportAssistantApp"]
-__version__ = "0.2.0"
+SupportAssistantApp = AssistantPanel
+
+__all__ = ["AssistantPanel", "SupportAssistantApp"]
+__version__ = "0.3.0"

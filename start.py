@@ -1,7 +1,7 @@
-from aiidalab_ai_assistant.app import SupportAssistantApp
+from aiidalab_ai_assistant import AssistantPanel
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 def get_start_widget(appbase, jupbase, notebase):
-    return SupportAssistantApp()
+    return AssistantPanel()

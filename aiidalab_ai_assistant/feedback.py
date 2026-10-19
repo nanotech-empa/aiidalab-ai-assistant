@@ -29,15 +29,20 @@ class MemoryDraft:
 
     @property
     def diff(self):
-        return "".join(difflib.unified_diff(
-            self.original.splitlines(keepends=True),
-            self.revised.splitlines(keepends=True),
-            fromfile=f"a/{self.topic}", tofile=f"b/{self.topic}",
-        ))
+        return "".join(
+            difflib.unified_diff(
+                self.original.splitlines(keepends=True),
+                self.revised.splitlines(keepends=True),
+                fromfile=f"a/{self.topic}",
+                tofile=f"b/{self.topic}",
+            )
+        )
 
 
 def _run(args, cwd=None, timeout=120):
-    result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=timeout)
+    result = subprocess.run(
+        args, cwd=cwd, text=True, capture_output=True, timeout=timeout
+    )
     if result.returncode:
         raise AIServiceError((result.stderr or result.stdout).strip()[:2000])
     return result.stdout.strip()
@@ -49,14 +54,20 @@ def github_permission():
         return None, "GitHub CLI is not installed."
     try:
         _run([gh, "auth", "status"], timeout=30)
-        data = json.loads(_run([
-            gh, "repo", "view", REPO, "--json", "viewerPermission,nameWithOwner"
-        ], timeout=30))
+        data = json.loads(
+            _run(
+                [gh, "repo", "view", REPO, "--json", "viewerPermission,nameWithOwner"],
+                timeout=30,
+            )
+        )
     except (AIServiceError, json.JSONDecodeError) as exc:
         return None, f"GitHub authentication check failed: {exc}"
     permission = data.get("viewerPermission")
     if permission not in ALLOWED_PERMISSIONS:
-        return permission, "You do not have permission to update the shared support memory."
+        return (
+            permission,
+            "You do not have permission to update the shared support memory.",
+        )
     return permission, f"Authorized with {permission} permission."
 
 
@@ -64,7 +75,7 @@ def _topics():
     return sorted((MEMORY / "topics").glob("*.md"))
 
 
-def prepare_draft(question, answer, correction, evidence):
+def prepare_draft(question, answer, correction, evidence, generate=None):
     permission, message = github_permission()
     if permission not in ALLOWED_PERMISSIONS:
         raise PermissionError(message)
@@ -90,17 +101,22 @@ Evidence/source: {evidence or "User-provided correction; independently unverifie
 Existing topics:
 {corpus}
 """
-    client = CodexAppServer()
-    try:
-        raw = client.ask(prompt)
-    finally:
-        client.close()
+    if generate is not None:
+        raw = generate(prompt)
+    else:
+        client = CodexAppServer()
+        try:
+            raw = client.ask(prompt)
+        finally:
+            client.close()
     match = re.search(r"\{.*\}", raw, re.DOTALL)
     if not match:
         raise AIServiceError("The curator did not return a structured memory proposal.")
     data = json.loads(match.group())
     if data.get("needs_new_topic"):
-        raise AIServiceError("This correction needs a new memory topic and maintainer approval.")
+        raise AIServiceError(
+            "This correction needs a new memory topic and maintainer approval."
+        )
     topic = data.get("topic", "")
     if topic.startswith("aiidalab-user-support/"):
         relative = topic
@@ -113,10 +129,19 @@ Existing topics:
     revised = data.get("revised", "")
     if not revised.strip() or revised == path.read_text():
         raise AIServiceError("The proposal contains no memory change.")
-    forbidden = re.compile(r"(sk-[A-Za-z0-9_-]{10,}|BEGIN .*PRIVATE KEY|\bPK\s*[:#]?\s*\d+)", re.I)
+    forbidden = re.compile(
+        r"(sk-[A-Za-z0-9_-]{10,}|BEGIN .*PRIVATE KEY|\bPK\s*[:#]?\s*\d+)", re.I
+    )
     if forbidden.search(revised):
-        raise AIServiceError("The proposed memory contains a credential or local PK and was blocked.")
-    return MemoryDraft(relative, path.read_text(), revised, data.get("summary", "Curate support correction"))
+        raise AIServiceError(
+            "The proposed memory contains a credential or local PK and was blocked."
+        )
+    return MemoryDraft(
+        relative,
+        path.read_text(),
+        revised,
+        data.get("summary", "Curate support correction"),
+    )
 
 
 def publish_draft(draft):
@@ -131,6 +156,10 @@ def publish_draft(draft):
         _run(["git", "clone", "--quiet", REMOTE, str(root)], timeout=180)
         _run(["git", "switch", "-c", branch], cwd=root)
         target = root / draft.topic
+        if target.read_text() != draft.original:
+            raise AIServiceError(
+                "Shared memory changed since this proposal. Prepare a fresh diff."
+            )
         target.write_text(draft.revised)
         _run(["git", "diff", "--check"], cwd=root)
         _run(["git", "add", draft.topic], cwd=root)
@@ -141,11 +170,32 @@ def publish_draft(draft):
             "## Review notes\n\n"
             "- Proposed through the AiiDAlab AI Support correction form.\n"
             "- User reviewed the generated memory diff before publication.\n"
-            "- Codex assisted with curation and anonymization.\n"
+            "- The selected AI provider assisted with curation and anonymization.\n"
         )
-        url = _run([
-            gh, "pr", "create", "--repo", REPO, "--draft",
-            "--title", "Curate AiiDAlab support correction",
-            "--body", body, "--head", branch, "--base", "main",
-        ], cwd=root, timeout=120)
+        body_file = Path(tmp) / "pr-body.md"
+        body_file.write_text(body)
+        url = _run(
+            [
+                gh,
+                "pr",
+                "create",
+                "--repo",
+                REPO,
+                "--draft",
+                "--title",
+                "Curate AiiDAlab support correction",
+                "--body-file",
+                str(body_file),
+                "--head",
+                branch,
+                "--base",
+                "main",
+            ],
+            cwd=root,
+            timeout=120,
+        )
+        _run(
+            [gh, "pr", "view", url, "--json", "url,body,headRefName,baseRefName"],
+            cwd=root,
+        )
     return url

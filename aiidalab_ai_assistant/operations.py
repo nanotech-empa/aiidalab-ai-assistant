@@ -1,0 +1,297 @@
+"""On-demand AiiDA inspection and app discovery. Never retain ORM instances."""
+
+import configparser
+import json
+import os
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .tools import object_schema
+
+
+def profile_name():
+    from aiida import load_profile
+    from aiida.manage import get_manager
+
+    profile = get_manager().get_profile() or load_profile()
+    return profile.name
+
+
+def search_processes(query="", state="", limit=20, offset=0):
+    from aiida import orm
+
+    profile_name()
+    filters = {}
+    if query:
+        filters["or"] = [
+            {"label": {"ilike": f"%{query}%"}},
+            {"description": {"ilike": f"%{query}%"}},
+        ]
+    if state == "paused":
+        filters["attributes.paused"] = True
+    elif state:
+        filters["attributes.process_state"] = state
+    qb = orm.QueryBuilder().append(
+        orm.ProcessNode,
+        filters=filters,
+        tag="p",
+        project=[
+            "uuid",
+            "label",
+            "process_type",
+            "attributes.process_state",
+            "attributes.paused",
+            "attributes.exit_status",
+            "ctime",
+        ],
+    )
+    total = qb.count()
+    rows = qb.order_by({"p": {"ctime": "desc"}}).offset(offset).limit(limit).all()
+    keys = [
+        "uuid",
+        "label",
+        "process_type",
+        "state",
+        "paused",
+        "exit_status",
+        "created",
+    ]
+    items = [
+        dict(
+            zip(
+                keys,
+                [str(v) if isinstance(v, datetime) else v for v in row],
+                strict=True,
+            )
+        )
+        for row in rows
+    ]
+    return {
+        "profile": profile_name(),
+        "total": total,
+        "offset": offset,
+        "items": items,
+        "next_offset": offset + len(items) if offset + len(items) < total else None,
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# Inspection families have exact subcommands; unrestricted `verdi run`/shell
+# would bypass action review. Extend this declarative catalog as integrations grow.
+READ_COMMANDS = {
+    ("status",),
+    ("--version",),
+    ("process", "list"),
+    ("process", "show"),
+    ("process", "status"),
+    ("process", "report"),
+    ("node", "show"),
+    ("node", "attributes"),
+    ("node", "extras"),
+    ("node", "repo", "ls"),
+    ("node", "repo", "cat"),
+    ("code", "list"),
+    ("code", "show"),
+    ("computer", "list"),
+    ("computer", "show"),
+    ("group", "list"),
+    ("group", "show"),
+    ("daemon", "status"),
+    ("calcjob", "outputcat"),
+    ("calcjob", "inputcat"),
+}
+
+
+def run_verdi(arguments):
+    if not arguments or len(arguments) > 60 or any("\x00" in a for a in arguments):
+        raise ValueError(
+            "Provide verdi arguments as a JSON array, without the executable."
+        )
+    # Help is permitted only on a known command/group, without other arguments.
+    command = tuple(arguments)
+    prefixes = {
+        prefix[:n] for prefix in READ_COMMANDS for n in range(1, len(prefix) + 1)
+    }
+    is_help = arguments[-1] == "--help" and command[:-1] in prefixes | {()}
+    if not is_help and not any(command[: len(p)] == p for p in READ_COMMANDS):
+        raise ValueError(
+            (
+                "This command is not an inspection command. Use "
+                "control_process for play/pause/kill."
+            )
+        )
+    if any(
+        a in {"--output", "-o", "--profile", "-p"}
+        or a.startswith(("--output=", "--profile="))
+        for a in arguments
+    ):
+        raise ValueError(
+            (
+                "Output files and profile overrides are not accepted by "
+                "this inspection tool."
+            )
+        )
+    return _run_verdi(arguments)
+
+
+def _run_verdi(arguments):
+    profile = profile_name()
+    completed = subprocess.run(
+        ["verdi", "-p", profile, *arguments],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+    output = completed.stdout + completed.stderr
+    return {
+        "command": ["verdi", "-p", profile, *arguments],
+        "returncode": completed.returncode,
+        "output": output[-24000:],
+        "truncated": len(output) > 24000,
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def control_process(identifier, action):
+    import uuid
+
+    identifier = str(uuid.UUID(identifier))
+    if action not in {"play", "pause", "kill"}:
+        raise ValueError("Unsupported process action")
+    from aiida import orm
+
+    profile_name()
+    node = orm.load_node(identifier)
+    if not isinstance(node, orm.ProcessNode) or node.is_terminated:
+        raise ValueError("Select a non-terminated process")
+    del node
+    return _run_verdi(["process", action, identifier])
+
+
+def discover_apps(apps_root=None):
+    if apps_root is None:
+        from aiidalab.config import AIIDALAB_APPS
+
+        apps_root = os.environ.get("AIIDALAB_ASSISTANT_APPS", AIIDALAB_APPS)
+    result = []
+    for directory in sorted(Path(apps_root).iterdir()):
+        if not directory.is_dir() or directory.name.startswith((".", "__")):
+            continue
+        item = {"id": directory.name, "installed": True, "title": directory.name}
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read(directory / "setup.cfg")
+        for key in ("title", "description"):
+            item[key] = cfg.get("aiidalab", key, fallback=item.get(key, ""))
+        manifest = directory / "assistant.json"
+        if manifest.is_file():
+            try:
+                item.update(json.loads(manifest.read_text()))
+            except (ValueError, OSError):
+                item["capability_error"] = "Assistant manifest could not be read"
+        item["id"] = directory.name
+        result.append(item)
+    return result
+
+
+def register_common(registry, store, sid, apps_url="../", apps_root=None):
+    string = {"type": "string"}
+    registry.add(
+        "search_calculations",
+        (
+            "Search current AiiDA processes by label/description and"
+            " state. Paginated; use UUIDs."
+        ),
+        object_schema(
+            {
+                "query": string,
+                "state": {
+                    "enum": [
+                        "",
+                        "created",
+                        "running",
+                        "waiting",
+                        "finished",
+                        "excepted",
+                        "killed",
+                        "paused",
+                    ]
+                },
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                "offset": {"type": "integer", "minimum": 0},
+            }
+        ),
+        search_processes,
+    )
+    registry.add(
+        "run_verdi",
+        (
+            "Inspect AiiDA using verdi arguments (no shell). "
+            "Supports process/node/code/computer/group/daemon "
+            "inspection and --help."
+        ),
+        object_schema({"arguments": {"type": "array", "items": string}}, ["arguments"]),
+        run_verdi,
+    )
+    registry.add(
+        "control_process",
+        (
+            "Request play, pause, or kill of one process by UUID. "
+            "Execution is shown to the user for confirmation."
+        ),
+        object_schema(
+            {"identifier": string, "action": {"enum": ["play", "pause", "kill"]}},
+            ["identifier", "action"],
+        ),
+        control_process,
+        action=True,
+    )
+    registry.add(
+        "list_apps",
+        (
+            "List installed applications and their declared "
+            "capabilities. Unlisted capabilities are unknown."
+        ),
+        object_schema(),
+        lambda: discover_apps(apps_root),
+    )
+
+    def open_app(app_id, process_uuid=""):
+        import uuid
+
+        apps = {app["id"]: app for app in discover_apps(apps_root)}
+        app = apps[app_id]
+        if process_uuid:
+            process_uuid = str(uuid.UUID(process_uuid))
+        notebook = app.get("notebook")
+        if not notebook or "/" in notebook or not notebook.endswith(".ipynb"):
+            return {
+                "error": "This app does not declare an assistant notebook entry point."
+            }
+        store.configure(sid, selection={"app": app_id, "process_uuid": process_uuid})
+        from urllib.parse import quote
+
+        return {
+            "url": (
+                f"{apps_url.rstrip('/')}/{quote(app_id)}/{quote(notebook)}"
+                f"?assistant_session={sid}"
+            ),
+            "session": sid,
+            "selection": store.settings(sid)["selection"],
+            "message": (
+                "Open this link, then Continue in the destination chat "
+                "to attach this conversation."
+            ),
+        }
+
+    registry.add(
+        "open_app",
+        (
+            "Prepare an app link carrying this conversation and "
+            "optional calculation selection. The user opens the "
+            "link."
+        ),
+        object_schema({"app_id": string, "process_uuid": string}, ["app_id"]),
+        open_app,
+    )

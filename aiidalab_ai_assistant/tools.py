@@ -1,0 +1,72 @@
+"""Application-owned tools, with schema validation and explicit action review."""
+
+import json
+import uuid
+from dataclasses import dataclass
+
+from jsonschema import validate
+
+
+def object_schema(properties=None, required=()):
+    return {
+        "type": "object",
+        "properties": properties or {},
+        "required": list(required),
+        "additionalProperties": False,
+    }
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    schema: dict
+    handler: object
+    action: bool = False
+
+
+class ToolRegistry:
+    def __init__(self, audit=None):
+        self.tools = {}
+        self.pending = {}
+        self.audit = audit or (lambda *args: None)
+
+    def add(self, name, description, schema, handler, action=False):
+        if name in self.tools:
+            raise ValueError(f"Duplicate tool: {name}")
+        self.tools[name] = Tool(name, description, schema, handler, action)
+
+    def definitions(self):
+        return [
+            {"name": t.name, "description": t.description, "parameters": t.schema}
+            for t in self.tools.values()
+        ]
+
+    def call(self, name, arguments, *, approved=False):
+        try:
+            tool = self.tools[name]
+            validate(arguments, tool.schema)
+            if tool.action and not approved:
+                token = str(uuid.uuid4())
+                self.pending[token] = (name, json.loads(json.dumps(arguments)))
+                result = {
+                    "status": "awaiting_confirmation",
+                    "action_id": token,
+                    "tool": name,
+                    "arguments": arguments,
+                    "message": (
+                        "The action is shown in the chat for execution. It has not run."
+                    ),
+                }
+            else:
+                result = tool.handler(**arguments)
+            json.dumps(result)  # No ORM objects may cross this boundary.
+        except Exception as exc:
+            result = {"error": str(exc), "error_type": type(exc).__name__}
+        self.audit(name, arguments, result)
+        return result
+
+    def approve(self, token):
+        # Consume before execution: repeated clicks cannot run an action twice.
+        name, args = self.pending.pop(token)
+        return self.call(name, args, approved=True)

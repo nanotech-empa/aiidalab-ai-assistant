@@ -5,6 +5,7 @@ import queue
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from .client import AIServiceError
@@ -13,7 +14,12 @@ from .client import AIServiceError
 def find_codex():
     if executable := shutil.which("codex"):
         return executable
-    matches = sorted(Path.home().glob(".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"), reverse=True)
+    matches = sorted(
+        Path.home().glob(
+            ".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"
+        ),
+        reverse=True,
+    )
     if matches:
         return str(matches[0])
     raise AIServiceError("Codex is not installed in this AiiDAlab environment.")
@@ -29,13 +35,24 @@ class CodexAppServer:
         self._thread_id = None
         self._process = subprocess.Popen(
             [executable or find_codex(), "app-server", "--stdio"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, bufsize=1,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
         )
         threading.Thread(target=self._read, daemon=True).start()
-        self.request("initialize", {"clientInfo": {
-            "name": "aiidalab_ai_support", "title": "AiiDAlab AI Support", "version": "0.2.0"
-        }})
+        self.request(
+            "initialize",
+            {
+                "clientInfo": {
+                    "name": "aiidalab_ai_support",
+                    "title": "AiiDAlab Assistant",
+                    "version": "0.3.0",
+                },
+                "capabilities": {"experimentalApi": True},
+            },
+        )
         self.notify("initialized")
 
     def _read(self):
@@ -44,7 +61,11 @@ class CodexAppServer:
                 message = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            waiter = self._pending.get(message.get("id"))
+            waiter = (
+                self._pending.get(message.get("id"))
+                if "method" not in message
+                else None
+            )
             if waiter:
                 waiter.put(message)
             elif "method" in message:
@@ -77,7 +98,9 @@ class CodexAppServer:
         self._send({"method": method, "params": params or {}})
 
     def account(self):
-        return self.request("account/read", {"refreshToken": False}).get("account") or {}
+        return (
+            self.request("account/read", {"refreshToken": False}).get("account") or {}
+        )
 
     def start_device_login(self):
         return self.request("account/login/start", {"type": "chatgptDeviceCode"})
@@ -97,18 +120,27 @@ class CodexAppServer:
 
     def ask(self, prompt):
         if not self._thread_id:
-            result = self.request("thread/start", {
-                "cwd": "/home/jovyan", "approvalPolicy": "never",
-                "sandbox": "read-only", "serviceName": "aiidalab_ai_support",
-            })
+            result = self.request(
+                "thread/start",
+                {
+                    "cwd": "/home/jovyan",
+                    "approvalPolicy": "never",
+                    "sandbox": "read-only",
+                    "serviceName": "aiidalab_ai_support",
+                },
+            )
             self._thread_id = result["thread"]["id"]
-        self.request("turn/start", {
-            "threadId": self._thread_id,
-            "input": [{"type": "text", "text": prompt}],
-            "cwd": "/home/jovyan", "approvalPolicy": "never",
-            "sandboxPolicy": {"type": "readOnly"},
-            "effort": "medium",
-        })
+        self.request(
+            "turn/start",
+            {
+                "threadId": self._thread_id,
+                "input": [{"type": "text", "text": prompt}],
+                "cwd": "/home/jovyan",
+                "approvalPolicy": "never",
+                "sandboxPolicy": {"type": "readOnly"},
+                "effort": "medium",
+            },
+        )
         parts = []
         while True:
             try:
@@ -120,7 +152,9 @@ class CodexAppServer:
             elif message.get("method") == "turn/completed":
                 turn = message.get("params", {}).get("turn", {})
                 if turn.get("status") == "failed":
-                    raise AIServiceError((turn.get("error") or {}).get("message", "Codex turn failed."))
+                    raise AIServiceError(
+                        (turn.get("error") or {}).get("message", "Codex turn failed.")
+                    )
                 break
         answer = "".join(parts).strip()
         if not answer:
@@ -129,6 +163,142 @@ class CodexAppServer:
 
     def new_conversation(self):
         self._thread_id = None
+
+    def models(self):
+        rows, cursor = [], None
+        while True:
+            page = self.request("model/list", {"cursor": cursor, "limit": 100})
+            for model in page["data"]:
+                rows.append(
+                    {
+                        "id": model["model"],
+                        "label": model.get("displayName", model["model"]),
+                        "efforts": [
+                            e["reasoningEffort"]
+                            for e in model.get("supportedReasoningEfforts", [])
+                        ],
+                        "default": model.get("isDefault", False),
+                    }
+                )
+            cursor = page.get("nextCursor")
+            if not cursor:
+                return rows
+
+    def answer(
+        self,
+        instructions,
+        messages,
+        registry,
+        model,
+        effort="default",
+        progress=None,
+        cancel=None,
+    ):
+        # The app owns durable history. A fresh tool-scoped thread prevents tools
+        # from a previously open app surviving navigation to a different kernel.
+        tools = [
+            {
+                "type": "function",
+                "name": t["name"],
+                "description": t["description"],
+                "inputSchema": t["parameters"],
+            }
+            for t in registry.definitions()
+        ]
+        options = {
+            "cwd": str(Path.home()),
+            "approvalPolicy": "never",
+            "sandbox": "read-only",
+            "baseInstructions": instructions,
+            "dynamicTools": tools,
+            "environments": [],
+            "ephemeral": True,
+            "allowProviderModelFallback": False,
+            "config": {"features.multi_agent": False},
+            "serviceName": "aiidalab_assistant",
+        }
+        if model:
+            options["model"] = model
+        thread = self.request("thread/start", options)
+        thread_id = thread["thread"]["id"]
+        actual_model = thread.get("model", model)
+        turn = {
+            "threadId": thread_id,
+            "input": [{"type": "text", "text": json.dumps(messages)}],
+            "environments": [],
+        }
+        if model:
+            turn["model"] = model
+        if effort != "default":
+            turn["effort"] = effort
+        started = self.request("turn/start", turn)
+        turn_id = started["turn"]["id"]
+        parts, finals = [], []
+        deadline = time.monotonic() + 900
+        try:
+            while time.monotonic() < deadline:
+                if cancel and cancel.is_set():
+                    raise AIServiceError("Stopped")
+                try:
+                    message = self._notifications.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                method, params = message.get("method"), message.get("params", {})
+                if params.get("threadId") not in (None, thread_id):
+                    continue
+                if method == "item/tool/call":
+                    if progress:
+                        progress(params["tool"])
+                    result = registry.call(params["tool"], params["arguments"])
+                    self._send(
+                        {
+                            "id": message["id"],
+                            "result": {
+                                "success": "error" not in result,
+                                "contentItems": [
+                                    {"type": "inputText", "text": json.dumps(result)}
+                                ],
+                            },
+                        }
+                    )
+                elif "id" in message and method:
+                    self._send(
+                        {
+                            "id": message["id"],
+                            "error": {
+                                "code": -32601,
+                                "message": "Use the provided application tools",
+                            },
+                        }
+                    )
+                elif method == "item/agentMessage/delta":
+                    parts.append(params.get("delta", ""))
+                elif method == "item/completed":
+                    item = params.get("item", {})
+                    if (
+                        item.get("type") == "agentMessage"
+                        and item.get("phase") == "final_answer"
+                    ):
+                        finals.append(item.get("text", ""))
+                elif (
+                    method == "turn/completed"
+                    and params.get("turn", {}).get("id") == turn_id
+                ):
+                    completed = params["turn"]
+                    if completed.get("status") != "completed":
+                        raise AIServiceError(
+                            (completed.get("error") or {}).get(
+                                "message", "Turn interrupted"
+                            )
+                        )
+                    text = "\n".join(finals).strip() or "".join(parts).strip()
+                    if not text:
+                        raise AIServiceError("The selected model returned no text")
+                    return {"text": text, "model": actual_model, "effort": effort}
+            raise AIServiceError("The selected model did not finish within 15 minutes")
+        except BaseException:
+            self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id})
+            raise
 
     def close(self):
         if self._process.poll() is None:
