@@ -134,8 +134,9 @@ apply. Current tool coverage is explicit:
   scheduler connection or automatic recovery. A pause's cause can only be
   explained when the available evidence establishes it.
 - ORCA supports scalar science settings and resource fields. Advanced constraints,
-  storage policies and analysis editors still need dedicated tools. This adapter
-  targets ORCA main, excluding the separate unmerged open-shell/XPS work.
+  storage policies and analysis editors still need dedicated tools. The deployed
+  integration includes the current open-shell/XPS scientific backend; spectroscopy
+  settings remain available through its existing GUI.
 - Other apps need adapters to control their forms. No process-list development
   is included.
 
@@ -145,3 +146,9 @@ Run `python -m pytest -q tests` here. Provider protocol tests use mocked HTTP.
 ORCA adapter tests live with the ORCA integration and use disposable profiles.
 See [the validation record](docs/integration-validation.md) for integration checks
 and remaining live-provider validation.
+
+On the development instance, the shared package is installed into the normal
+Home and ORCA applications. Open `/apps/apps/home/start.ipynb` or
+`/apps/apps/orca/orca.ipynb`; the separate preview entry points are retired.
+Reopen old app tabs to use the updated code. Conversations now use the default
+private state directory above, including the migrated preview history.

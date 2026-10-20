@@ -1,5 +1,8 @@
 # Integration validation — 2026-10-19
 
+This is a chronological record. The final October 20 consolidation section
+supersedes the initial preview deployment and AiiDAlab-version mismatch below.
+
 Work is isolated from installed apps and the concurrent ORCA open-shell/XPS branch.
 
 | Component | Checkout | Branch/base |
@@ -126,3 +129,67 @@ The current implementation returns links to the existing GUI and the tab to
 select. Automatic field prefilling, embedded assistant panels in the openBIS
 notebooks, and automated molecule-to-ORCA geometry handoff remain future adapters.
 The concurrent ORCA development checkout was not edited.
+
+## October 20: consolidation into normal Home and ORCA
+
+Carlo explicitly authorized consolidation on this instance's available AiiDAlab
+26.6.0. The earlier 26.9 requirement was a support-policy floor, not a demonstrated
+API dependency. The ORCA assistant branch now declares 26.6 and documents this
+scoped exception, with a CI matrix for 26.6 and 26.9. Only 26.6 was tested locally;
+the broader platform support policy is unchanged.
+
+- The shared assistant 0.3 is installed editable from
+  `~/opt/aiidalab-ai-assistant`.
+- Home is installed from `~/opt/aiidalab-home-assistant` at `61b757a`, based on
+  current upstream `629322c`. `~/apps/home` points there. Setuptools' compatible
+  editable mode makes this checkout take precedence over the image's original
+  noneditable Home package, which is retained for rollback.
+- The ORCA assistant commit was rebased onto the completed open-shell/XPS head
+  `69cb0f1d447f06d76359227806cbb5738728165f`, producing `e480243`.
+  Compatibility metadata and current XPS capabilities are committed as `fa12022`.
+  Frontend and backend are installed editable from
+  `~/opt/aiidalab-orca-assistant`; `~/apps/orca` points there.
+  The backend diff against that scientific head is empty. The canonical
+  scientific checkout and its notebook outputs were preserved.
+- Installs used `--no-deps --no-build-isolation`. Python 3.12.11, AiiDA 2.9.2,
+  AiiDAlab 26.6.0, ipywidgets 8.1.8 and scientific dependencies remain in place.
+  `pip check` now passes without the former ORCA/AiiDAlab mismatch.
+- Both preview conversations and all 19 events were copied with SQLite's backup
+  API into `~/.local/share/aiidalab-assistant/conversations.sqlite` (0600).
+  Conversation identifiers, selection, model and thinking settings were retained.
+  The preview provider was closed before migration; no turn was interrupted.
+- `~/opt/assistant-preview`, `~/opt/assistant-test` and the old standalone 0.2
+  app were archived under
+  `~/.local/share/aiidalab-consolidation/20261020T082052Z` (0700).
+  The old preview session was retired. Normal Home and ORCA URLs now host the
+  real integrations; no preview service substitutes their tools.
+- Home launcher preferences and existing numbered notebook copies were preserved.
+  Reserving those filenames prevents appmode from accidentally attaching a new
+  page to an old kernel at the same numbered path after switching checkouts.
+  Already open app tabs still need reopening to import the updated modules.
+
+Validation:
+
+- All 39 shared-assistant tests and 26 focused ORCA adapter/interface/cobalt
+  protocol tests pass on 26.6. ORCA tests use independent temporary AiiDA profiles
+  and assistant state, with the existing interpreter.
+- Chromium verified the normal Home and ORCA pages, the same conversation,
+  `gpt-6.1-sol` / `high` settings, and authenticated ChatGPT connection. Home
+  has the common and six openBIS tools; ORCA additionally has its form adapter
+  and reviewed submission tool.
+- The completed CoPc geometry loads in ORCA. The XPS and Co 2p tabs render
+  alongside the assistant. A read-only continuation check accepts valence
+  workflow `13f2c6c4-ad1e-4a88-b32c-ed7921687942` and reference
+  `fae9cce7-9f84-469a-8b74-d82ea03a38e5`. No calculation was submitted.
+  Browser synchronization waits for the initial status refresh before selecting
+  a lazy result tab; otherwise that refresh can replace the tab being clicked.
+- openBIS authentication and installed GUI availability pass through the installed
+  shared package. No token is included in this record or chat history.
+- The live AiiDA configuration checksum, process count and process-state checksum
+  are unchanged. One separate `orca-tools@tigu` code registration occurred
+  concurrently; it was left in place.
+
+No new provider request containing scientific data was sent during consolidation.
+The earlier provider-validation limits still apply. Existing GUIs handle
+openBIS writes and spectroscopy settings; this installation does not add missing
+field adapters or turn the scientific draft protocols into validated methods.
