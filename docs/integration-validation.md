@@ -255,3 +255,48 @@ periodic-equivalence and bracket-shift controls. The new source-scope guidance
 was loaded into the connected Home and ORCA kernels without modifying their
 forms or conversations. Retrieval of the new Git knowledge section, Ruff and
 Git whitespace checks pass; no molecule search or calculation was triggered.
+
+## October 20: deploy the CDXML editor as well as the importer
+
+The requested launcher card belongs to Surfaces, whose deployed checkout lacked
+the editor. The current canonical editor is in
+[Surfaces PR 327](https://github.com/nanotech-empa/aiidalab-empa-surfaces/pull/327),
+head `8d9103cbf85bf088346a8f75e4952fc65da0df1a`, still open on October 20.
+Its `cdxml_editor.ipynb` was installed byte-for-byte, with its icon and Structure
+tools card added to the existing launcher. This is a local deployment of that
+component, not a full Surfaces stack update or a new alpha assembly.
+
+The existing Surfaces checkout remains on `release/v2.0.0a3-prep` at `170ae10`;
+its local benchmark/search edits are preserved. No dependency metadata or
+installed packages changed. The exact widgets-base commit required by the
+editor (`f2773b8`) is already installed, and the installed EMPA widgets main
+(`bf6b3ee`) contains the editor's pinned importer (`8a85258`). The existing
+26.6 deployment exception remains local; upstream's 26.9 policy is unchanged.
+
+A local `assistant.json` declares the editor entry point and capabilities.
+The shared guide documents AiiDA-UUID and Extended XYZ handoffs to ORCA and
+the absence of an embedded chat in the editor. App navigation now respects
+that declaration instead of telling the user to continue a chat that is absent.
+
+Validation on the existing interpreter:
+
+- An isolated-profile test executes the actual notebook, imports benzene,
+  cleans its drawing, moves one atom, exports Extended XYZ, and stores the
+  reviewed structure with original/reviewed CDXML provenance. ORCA loads that
+  UUID with identical coordinates and source-document references; reviewing
+  the unchanged geometry reuses the source UUID. No CalcJob is created.
+- Chromium finds the card in Home and uploads benzene through the editor's
+  real file chooser. Create model renders C6H6 and enables storage. The live
+  model is left unsaved; only the test-created browser sessions are closed.
+- App discovery and navigation resolve the real editor notebook. The live
+  AiiDA configuration checksum remains unchanged; app-root audits retain
+  only the pre-existing metadata warnings.
+- Both app-navigation regression cases pass: notebooks with an embedded chat
+  retain the conversation handoff, while GUI-only notebooks get accurate
+  instructions. Ruff and Git whitespace checks pass.
+
+The launcher backup, pre-existing diff, deployment metadata, test script/logs
+and browser screenshot are retained under
+`~/.local/share/aiidalab-consolidation/cdxml-editor-20261020T131319Z`.
+Surfaces deployment files remain local changes; no canonical PR or release
+branch was pushed.

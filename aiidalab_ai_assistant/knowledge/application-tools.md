@@ -56,6 +56,23 @@ finite/periodic interpretation and optional steric relief. These produce a
 starting model, not a quantum-chemically optimized result. Keep the original
 document and the reviewed structure linked through the existing import workflow.
 
+For a separate editing workspace, the installed Surfaces app also exposes the
+CDXML editor: Home -> Surfaces -> Structure tools -> CDXML editor. Check
+list_apps and use open_app with app_id="surfaces" for its declared editor link.
+This opens the existing GUI; it does not upload a file or edit the structure.
+The editor supports the shared importer's drawing cleanup and finite/periodic
+models, atom and cell editing, Extended XYZ download, and storage in AiiDA with
+original/reviewed CDXML provenance. Starting-conformer generation is not a
+quantum-chemistry geometry optimization.
+
+For the handoff to ORCA, the user can store the reviewed structure and select it
+in ORCA's AiiDA structures tab. If its UUID is known, use orca_load_structure
+in the ORCA chat to load it with provenance. Alternatively, download Extended
+XYZ and upload it in ORCA's File / XYZ tab; that transfers geometry and cell,
+not the linked source-document provenance. The editor itself has no embedded
+assistant, so do not tell the user to press Continue there or claim an automatic
+transfer into an ORCA draft.
+
 At present the assistant adapter can load a stored StructureData UUID and edit
 the main calculation fields. It does not yet have tools to populate the SMILES
 or CDXML importer, and the chat has no image attachments. Direct the user to the

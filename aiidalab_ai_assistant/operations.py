@@ -272,6 +272,16 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         store.configure(sid, selection={"app": app_id, "process_uuid": process_uuid})
         from urllib.parse import quote
 
+        if app.get("assistant", {}).get("embedded") is False:
+            message = (
+                "Open this link to use the existing GUI. This notebook has no "
+                "embedded assistant; return to this chat to continue."
+            )
+        else:
+            message = (
+                "Open this link, then Continue in the destination chat "
+                "to attach this conversation."
+            )
         return {
             "url": (
                 f"{apps_url.rstrip('/')}/{quote(app_id)}/{quote(notebook)}"
@@ -279,10 +289,7 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
             ),
             "session": sid,
             "selection": store.settings(sid)["selection"],
-            "message": (
-                "Open this link, then Continue in the destination chat "
-                "to attach this conversation."
-            ),
+            "message": message,
         }
 
     registry.add(

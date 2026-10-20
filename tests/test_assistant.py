@@ -168,11 +168,18 @@ def test_panel_model_capabilities_and_reload_do_not_switch_session(tmp_path):
     next_panel.close()
 
 
-def test_app_handoff_is_persistent_and_link_is_relative(tmp_path):
+@pytest.mark.parametrize("embedded", [True, False])
+def test_app_handoff_is_persistent_and_link_is_relative(tmp_path, embedded):
     apps = tmp_path / "apps"
     (apps / "orca").mkdir(parents=True)
     (apps / "orca/assistant.json").write_text(
-        json.dumps({"notebook": "orca.ipynb", "capabilities": ["IR"]})
+        json.dumps(
+            {
+                "notebook": "orca.ipynb",
+                "capabilities": ["IR"],
+                "assistant": {"embedded": embedded},
+            }
+        )
     )
     assert discover_apps(apps)[0]["capabilities"] == ["IR"]
     store = SessionStore(tmp_path / "state")
@@ -181,6 +188,11 @@ def test_app_handoff_is_persistent_and_link_is_relative(tmp_path):
     register_common(r, store, sid, apps_root=apps)
     result = r.call("open_app", {"app_id": "orca", "process_uuid": sid})
     assert result["url"] == f"../orca/orca.ipynb?assistant_session={sid}"
+    if embedded:
+        assert "Continue in the destination chat" in result["message"]
+    else:
+        assert "return to this chat" in result["message"]
+        assert "Continue in the destination chat" not in result["message"]
     assert (
         SessionStore(tmp_path / "state").settings(sid)["selection"]["process_uuid"]
         == sid
