@@ -232,3 +232,26 @@ Validation:
 - No live review, simulation submission or model request was triggered by this
   repair. The user can retry the original review in the open tab. The live
   AiiDA configuration checksum is unchanged.
+
+## October 20: new-molecule scope and shared CDXML importer
+
+Carlo clarified that a brand-new molecule can start directly from supplied
+SMILES/CDXML/geometry, with historical AiiDA/openBIS discovery skipped. The shared
+instructions and `knowledge/application-tools.md` now preserve that source scope,
+allow reasoned scientific proposals, and distinguish available local guidance
+from a fresh literature search. The embedded chat still has no literature-search
+or image-attachment tool, and its adapter does not yet populate SMILES/CDXML
+importers directly.
+
+The requested latest CDXML importer was already installed: the clean editable
+`~/opt/aiidalab-widgets-empa-orca` checkout matches upstream main at
+`bf6b3ee302dc7777e2f14697fa0c8451030f3d24`, verified against GitHub on October 20.
+It contains merged CDXML improvements #9, #11 and #12 and the shared cube viewer
+#14. No package reinstall or dependency changes were necessary.
+
+Read-only inspection of the user's active ORCA kernel confirms its
+`CdxmlUploadWidget` comes from that checkout and includes the steric-relief,
+periodic-equivalence and bracket-shift controls. The new source-scope guidance
+was loaded into the connected Home and ORCA kernels without modifying their
+forms or conversations. Retrieval of the new Git knowledge section, Ruff and
+Git whitespace checks pass; no molecule search or calculation was triggered.

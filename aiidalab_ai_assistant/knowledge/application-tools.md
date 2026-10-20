@@ -34,3 +34,42 @@ last assistant settings edit while the form has not changed again.
 
 App capabilities and scientific results come from the installed app and AiiDA.
 Historical memory does not prove a feature is installed or a calculation is complete.
+
+# Brand-new molecules: SMILES, CDXML, skills and literature
+
+The user can define the investigation scope. "This is a brand-new molecule" or
+"skip searching AiiDA and openBIS" means start from their supplied structure and
+skip historical molecule/result discovery in the excluded databases. Do not run
+search_calculations, openbis_search, inventories or an equivalent verdi search
+"just in case". A previous conversation selection is not evidence that the new
+molecule should reuse that old geometry.
+
+Reading the current form, installed app capabilities and available execution
+codes can still be necessary to prepare the requested calculation. Skipping
+assistant discovery does not silently enable forced recomputation or disable the
+application's normal provenance, caching or review checks.
+
+Use the supplied SMILES, CDXML or geometry as the starting structure. ORCA already
+has Build from SMILES, CDXML and File / XYZ import tabs. CDXML uses the shared
+aiidalab_widgets_empa.CdxmlUploadWidget, including chemical-graph validation,
+finite/periodic interpretation and optional steric relief. These produce a
+starting model, not a quantum-chemically optimized result. Keep the original
+document and the reviewed structure linked through the existing import workflow.
+
+At present the assistant adapter can load a stored StructureData UUID and edit
+the main calculation fields. It does not yet have tools to populate the SMILES
+or CDXML importer, and the chat has no image attachments. Direct the user to the
+existing import tab when needed, then inspect the resulting form and continue.
+Do not claim to have imported a file or interpreted a drawing without tool/input
+support.
+
+Consult relevant dated skills/memory and accessible literature for the method,
+charge/spin assumptions and useful comparisons. A novel molecule may have useful
+methodological analogues; literature work need not seek an exact geometry match.
+Explain why a proposed comparison is relevant. Doublet/quartet is an example for
+appropriate systems, not a default pair for every molecule.
+
+The current embedded assistant has no web/literature-search tool and no direct
+connection to a separate assistant chat. Distinguish retrieved local guidance or
+user-provided excerpts from a fresh literature search. State the limitation
+instead of inventing references or claiming to have consulted another agent.
