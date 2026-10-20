@@ -68,3 +68,61 @@ preserved. It reports signed in and Send enabled; mutation tools remain disabled
 The original question is populated but was not resent: automatic approval review
 rejected the live retry's external transfer of AiiDA status context. The user can
 retry with Send; a live post-fix answer is not yet verified.
+
+## October 20: openBIS inspection and existing GUI navigation
+
+The user clarified the intended architecture: a Git how-to teaches the assistant
+the workflows, live tools inspect the connected openBIS, and creation/export/
+upload/import are performed in the existing GUIs. This implementation adds six
+read/navigation tools and `knowledge/openbis-workflows.md`. It does not add
+assistant write endpoints or claim to prefill those GUIs.
+
+Installed notebook sources:
+
+- openBIS #133: `209a81615f002f72238bd7d2a5c8f7bc44fb5065`,
+  `~/apps/aiidalab-openbis` → `~/opt/aiidalab-openbis-assistant`.
+- ELN #93: `01e977a67035dd39741b73e3458a919ddfe884fd`,
+  `~/apps/aiidalab-eln` → `~/opt/aiidalab-eln-assistant`.
+  The connector was installed editable with no dependency replacement.
+- Added missing GUI dependencies: cheminfopy 0.9.0, pytojcamp 0.1.0,
+  SPIEPy 0.2.1, ipyfilechooser 0.6.0, loguru 0.7.3 and natsort 8.4.0.
+  All previously installed distributions were constrained to their existing
+  versions during resolution/install.
+
+The openBIS checkout was registered as a notebook application, without invoking
+its full pip installer. Its older ASE/scikit-learn/RDKit pins and separate
+LangChain chatbot stack were not applied to the shared scientific environment.
+Installed EMPA widgets already contain the exact widget ancestor required by
+#133. No requirement declarations or support floors were changed. The existing
+AiiDAlab 26.6.0 versus ORCA >=26.9.0 mismatch remains; these runtime checks do not
+establish full compatibility with the older pins or production readiness.
+
+The configured default is the user-authorized dev205 instance. The credential is
+stored only in the standard ELN configuration with mode 0600, not in this
+repository or the conversation database. Direct inspection verifies TLS and
+uses bounded requests with no authenticated payload/error printing. The
+transport rejects writes and destinations outside the configured origin.
+
+Validation:
+
+- 39 core tests pass, including credential/error redaction, request deadlines,
+  server-side filters, pagination, complete-inventory ranking, guide pagination
+  and navigation without writes.
+- Live read-only checks confirmed authentication, object/collection/dataset
+  schema retrieval, molecular property queries and recent experiment activity.
+  Two Benzene records were returned with formula C6H6 and CAS 71-43-2; neither
+  had directly attached datasets. This does not establish available optimized
+  geometry or readiness for a Dyson calculation.
+- Chromium opened the existing simulation import/export and sample preparation
+  notebooks and switched their tabs without errors. No Save, import, export,
+  upload or calculation action was clicked. App discovery passes afterward.
+- The idle Home assistant preview was updated in its existing kernel, retaining
+  its conversation, settings and draft question. Its six openBIS tools are
+  available; process controls/submission remain disabled.
+- No model prompt containing openBIS records was sent during these checks.
+  Actual model selection of these tools remains a manual chat test.
+
+The current implementation returns links to the existing GUI and the tab to
+select. Automatic field prefilling, embedded assistant panels in the openBIS
+notebooks, and automated molecule-to-ORCA geometry handoff remain future adapters.
+The concurrent ORCA development checkout was not edited.

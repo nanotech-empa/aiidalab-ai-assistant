@@ -12,6 +12,10 @@ integrations; other apps use the same panel with their own form adapters.
   and each answer records its model and requested effort.
 - Find calculations by label, description or state; inspect reports and status
   with verdi; discover installed apps from their declared capabilities.
+- Inspect the configured openBIS schema, records and recent recorded activity.
+  Read the [workflow how-to](aiidalab_ai_assistant/knowledge/openbis-workflows.md)
+  and open the existing sample, experiment and simulation GUIs for changes.
+  These routes do not yet prefill fields or execute imports/uploads.
 - Follow an app link with the conversation and selected calculation attached.
   Conversations survive kernel restarts; one turn runs per conversation at a time.
 - In ORCA, load a stored geometry, populate scientific and resource fields,
@@ -88,6 +92,16 @@ Each app can declare assistant.json:
 The manifest describes the app; it does not import or execute adapter code.
 Unintegrated apps can be discovered from setup.cfg but need a declared notebook
 for conversation links and an adapter to populate their forms.
+
+The optional openBIS tools use pyBIS from the existing openBIS installation and
+the default connection in `~/.aiidalab/aiidalab-eln-config.json`. Keep that file
+private (0600). Tokens are not tool arguments, model context or conversation
+metadata. The inspection transport verifies TLS, bounds request duration and
+suppresses authenticated server errors. The app is expected at
+`~/apps/aiidalab-openbis`; navigation uses the existing AiiDAlab notebook routes.
+Its full installer includes older dependency pins and a standalone chatbot:
+inspect the environment before installing, rather than replacing working
+scientific libraries to obtain the shared assistant.
 
 ## State and Git knowledge
 

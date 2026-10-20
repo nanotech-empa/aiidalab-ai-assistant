@@ -1,0 +1,505 @@
+"""Read openBIS evidence and route changes to the installed application GUIs.
+
+Credentials belong to the ELN connector configuration, never to tool arguments.
+pyBIS 6.9.1 prints authenticated payloads on some errors, so its transport is
+replaced locally with a bounded, silent, read-only JSON-RPC transport.
+"""
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from functools import wraps
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+from .tools import object_schema
+
+CONFIG = Path.home() / ".aiidalab/aiidalab-eln-config.json"
+APP = Path.home() / "apps/aiidalab-openbis"
+GUIDE = Path(__file__).parent / "knowledge/openbis-workflows.md"
+MAX_ACTIVITY = 2000
+KINDS = {
+    "objects": "get_objects",
+    "collections": "get_experiments",
+    "datasets": "get_datasets",
+}
+ROUTES = {
+    "create_sample": ("1_sample_preparation.ipynb", "Create new sample"),
+    "register_preparation": ("1_sample_preparation.ipynb", "Register preparation"),
+    "process_template": ("1_sample_preparation.ipynb", "Save process template"),
+    "measurements": ("2_sample_measurement.ipynb", ""),
+    "import_simulations": ("3_import_export_simulations.ipynb", "Import simulations"),
+    "export_simulations": ("3_import_export_simulations.ipynb", "Export simulations"),
+    "create_molecule": (
+        "3_import_export_simulations.ipynb",
+        "Import simulations → Add molecule",
+    ),
+    "create_experiment": (
+        "3_import_export_simulations.ipynb",
+        "Export simulations → Create new experiment",
+    ),
+}
+DOCS = {
+    "workflows": GUIDE,
+    "schema": APP / "docs/openBIS_schema_documentation.md",
+    "molecular_search": APP / "docs/chemical_structure_search.md",
+    "simulations": APP / "docs/simulation_object_types.md",
+}
+
+
+def _configuration():
+    config = json.loads(CONFIG.read_text())
+    url = config["default"]
+    entry = config[url]
+    parsed = urlsplit(url)
+    if (
+        entry.get("eln_type") != "openbis"
+        or parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or not entry.get("token")
+    ):
+        raise ValueError("Configure a default HTTPS openBIS connection in the ELN app.")
+    return url, entry["token"]
+
+
+def connect():
+    """One client per operation; no global client, token cache or session files."""
+    import requests
+    from pybis import Openbis
+    from pybis.utils import assign_jackson_ids
+
+    url, token = _configuration()
+    origin = urlsplit(url)
+
+    class ReadClient(Openbis):
+        def _post_request_full_url(self, full_url, request):
+            target = urlsplit(full_url)
+            method = request["method"]
+            if (target.scheme, target.netloc) != (origin.scheme, origin.netloc):
+                raise ValueError("openBIS read destination differs from configuration.")
+            if not method.startswith(("get", "search")) and method != "isSessionActive":
+                raise ValueError("The assistant connection only supports inspection.")
+            payload = dict(request, id="assistant", jsonrpc="2.0")
+            for param in payload["params"]:
+                assign_jackson_ids(param)
+            response = requests.post(
+                full_url,
+                json=payload,
+                timeout=(5, 25),
+                verify=True,
+                allow_redirects=False,
+            )
+            if response.status_code != 200:
+                raise RuntimeError(f"openBIS HTTP status {response.status_code}")
+            result = response.json()
+            if "error" in result or "result" not in result:
+                # Server messages may include credentials or authenticated requests.
+                raise RuntimeError("openBIS could not complete this read request.")
+            return result["result"]
+
+    return ReadClient(url, token=token, use_cache=False)
+
+
+def _clean(value):
+    """Only ordinary JSON data crosses the tool boundary."""
+    if isinstance(value, dict):
+        return {
+            str(k): _clean(v)
+            for k, v in value.items()
+            if not re.search(r"token|password|secret|api.?key", str(k), re.I)
+        }
+    if isinstance(value, list):
+        return [_clean(v) for v in value]
+    if isinstance(value, str):
+        return re.sub(r"\$pat-[A-Za-z0-9_.@-]+", "[redacted]", value)
+    return value
+
+
+def _records(things):
+    # Do not iterate lazy pyBIS entities: that can issue one request per cell.
+    rows = _clean(json.loads(things.df.to_json(orient="records", date_format="iso")))
+    for row in rows:
+        for key, value in row.items():
+            if isinstance(value, str) and len(value) > 6000:
+                row[key] = value[:6000] + " [truncated]"
+    return rows
+
+
+def _guard(function):
+    @wraps(function)
+    def call(*args, **kwargs):
+        try:
+            result = function(*args, **kwargs)
+            result = _clean(result)
+            # Also protect non-PAT session tokens if this connector uses one later.
+            try:
+                _, token = _configuration()
+                result = json.loads(json.dumps(result).replace(token, "[redacted]"))
+            except (OSError, ValueError, KeyError):
+                pass
+            return result
+        except Exception as exc:
+            # Never use str(exc) here: pyBIS and requests may carry request data.
+            return {
+                "error": (
+                    "openBIS inspection could not complete. Check the ELN connection "
+                    "and the requested type/identifier. No records were changed."
+                ),
+                "error_type": type(exc).__name__,
+            }
+
+    return call
+
+
+def _evidence(client, **values):
+    return {
+        "instance": client.url,
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "scope": "Records visible to the configured openBIS account.",
+        **values,
+    }
+
+
+def _links(client, rows, kind):
+    view = {
+        "objects": "showViewSamplePageFromPermId",
+        "collections": "showExperimentPageFromIdentifier",
+        "datasets": "showViewDataSetPageFromPermId",
+    }[kind]
+    parts = urlsplit(client.url)
+    path = parts.path.rstrip("/")
+    if "/webapp/eln-lims" not in path:
+        if not path.endswith("/openbis"):
+            path += "/openbis"
+        path += "/webapp/eln-lims"
+    base = urlunsplit(parts._replace(path=path + "/", query="", fragment=""))
+    for row in rows:
+        identifier = row.get("permId") or row.get("code")
+        if identifier:
+            data = (
+                [row["identifier"], False]
+                if kind == "collections"
+                else {"permIdOrIdentifier": str(identifier)}
+            )
+            row["url"] = (
+                base + "?" + urlencode({"viewName": view, "viewData": json.dumps(data)})
+            )
+    return rows
+
+
+@_guard
+def status():
+    client = connect()
+    return _evidence(
+        client,
+        connected=True,
+        operations="Inspection and links to existing GUIs; no assistant writes.",
+        app_installed=(APP / "3_import_export_simulations.ipynb").is_file(),
+    )
+
+
+@_guard
+def schema(kind="objects", type_code="", limit=100, offset=0):
+    client = connect()
+    plural, singular = {
+        "objects": ("get_object_types", "get_object_type"),
+        "collections": ("get_experiment_types", "get_experiment_type"),
+        "datasets": ("get_dataset_types", "get_dataset_type"),
+    }[kind]
+    if type_code:
+        entity = getattr(client, singular)(type_code)
+        assignments = _records(entity.get_property_assignments())
+        # The type data includes vocabulary/link targets, absent from the frame.
+        data = entity.data
+        return _evidence(
+            client,
+            kind=kind,
+            type=type_code,
+            description=data.get("description", ""),
+            metadata=data.get("metaData", {}),
+            assignments=assignments,
+            property_definitions=[
+                {
+                    key: a.get("propertyType", {}).get(key)
+                    for key in (
+                        "code",
+                        "label",
+                        "description",
+                        "dataType",
+                        "multiValue",
+                        "vocabulary",
+                        "sampleType",
+                        "metaData",
+                    )
+                }
+                for a in entity.__dict__.get("_propertyAssignments", [])
+            ],
+        )
+    things = getattr(client, plural)(start_with=offset, count=limit)
+    rows = _records(things)
+    total = things.totalCount
+    return _evidence(
+        client,
+        kind=kind,
+        items=rows,
+        total=total,
+        next_offset=offset + len(rows)
+        if total and offset + len(rows) < total
+        else None,
+    )
+
+
+def _search(
+    client,
+    kind,
+    type_code="",
+    space="",
+    project="",
+    collection="",
+    where=None,
+    limit=20,
+    offset=0,
+    identifier="",
+    related_to="",
+):
+    arguments = {"start_with": offset, "count": limit, "props": ["*"]}
+    for key, value in (
+        ("type", type_code),
+        ("space", space),
+        ("project", project),
+        ("where", where),
+    ):
+        if value:
+            arguments[key] = value
+    if collection:
+        if kind == "collections":
+            raise ValueError("Collections cannot be filtered by collection.")
+        arguments["collection"] = collection
+    if identifier:
+        arguments["permId"] = identifier
+    if related_to:
+        if kind == "objects":
+            arguments["withParents"] = related_to
+        elif kind == "datasets":
+            arguments["sample"] = related_to
+        else:
+            raise ValueError("Use objects or datasets for related records.")
+    if kind == "objects":
+        arguments["attrs"] = ["experiment", "parents", "children"]
+    things = getattr(client, KINDS[kind])(**arguments)
+    rows = _links(client, _records(things), kind)
+    total = things.totalCount
+    return {
+        "kind": kind,
+        "items": rows,
+        "total": total,
+        "offset": offset,
+        "next_offset": offset + len(rows)
+        if total and offset + len(rows) < total
+        else None,
+    }
+
+
+@_guard
+def search(
+    kind="objects",
+    type_code="",
+    space="",
+    project="",
+    collection="",
+    where=None,
+    limit=20,
+    offset=0,
+    identifier="",
+    related_to="",
+):
+    client = connect()
+    return _evidence(
+        client,
+        **_search(
+            client,
+            kind,
+            type_code,
+            space,
+            project,
+            collection,
+            where,
+            limit,
+            offset,
+            identifier,
+            related_to,
+        ),
+    )
+
+
+@_guard
+def recent_activity(
+    kind="collections",
+    type_code="EXPERIMENT",
+    space="",
+    project="",
+    limit=10,
+    exclude_person="",
+):
+    """Rank a bounded *complete* inventory; never mislabel a first page as latest."""
+    client = connect()
+    rows = []
+    total = None
+    while len(rows) < MAX_ACTIVITY:
+        page = _search(
+            client, kind, type_code, space, project, limit=200, offset=len(rows)
+        )
+        total = page["total"]
+        rows.extend(page["items"])
+        if not page["items"] or page["next_offset"] is None:
+            break
+    if total is None or len(rows) < total:
+        return _evidence(
+            client,
+            complete=False,
+            scanned=len(rows),
+            total=total,
+            message=(
+                "Narrow the space/project/type before asking for the latest activity."
+            ),
+        )
+    if exclude_person:
+        rows = [
+            row
+            for row in rows
+            if exclude_person.casefold() != str(row.get("modifier", "")).casefold()
+        ]
+    rows.sort(key=lambda row: str(row.get("modificationDate") or ""), reverse=True)
+    return _evidence(
+        client,
+        complete=True,
+        scanned=total,
+        order_by="modificationDate descending",
+        excluded_modifier=exclude_person,
+        interpretation=(
+            "Latest recorded modifications, not proof of who is currently working. "
+            "Modification of a contained record may not update its collection."
+        ),
+        items=_links(client, rows[:limit], kind),
+    )
+
+
+@_guard
+def guide(topic="workflows", start=0, length=12000):
+    path = DOCS[topic]
+    content = path.read_text()
+    return {
+        "topic": topic,
+        "source": path.name,
+        "sha256": hashlib.sha256(content.encode()).hexdigest(),
+        "text": content[start : start + length],
+        "next_start": start + length if start + length < len(content) else None,
+        "note": (
+            "Versioned workflow knowledge; inspect the server for its current state."
+        ),
+    }
+
+
+@_guard
+def open_gui(workflow):
+    notebook, tab = ROUTES[workflow]
+    if not (APP / notebook).is_file():
+        return {"error": "The openBIS application is not installed."}
+    return {
+        "url": "/apps/apps/aiidalab-openbis/" + notebook,
+        "workflow": workflow,
+        "tab": tab,
+        "prefilled": False,
+        "message": (
+            "Open the existing GUI and select the indicated tab. "
+            "No records were changed. This version does not prefill its fields."
+        ),
+    }
+
+
+def register_openbis(registry):
+    string = {"type": "string", "maxLength": 500}
+    kind = {"enum": list(KINDS)}
+    paging = {
+        "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+        "offset": {"type": "integer", "minimum": 0},
+    }
+    registry.add(
+        "openbis_status",
+        "Check the configured openBIS connection without exposing credentials.",
+        object_schema(),
+        status,
+    )
+    registry.add(
+        "openbis_schema",
+        "Inspect live object/collection/dataset types. Supply type_code for required "
+        "properties, vocabulary and relationship definitions. No schema changes.",
+        object_schema({"kind": kind, "type_code": string, **paging}),
+        schema,
+    )
+    registry.add(
+        "openbis_search",
+        "Search live openBIS records. Inspect schema first; where maps property "
+        "codes to values (use *text* for contains). An identifier is a permID. "
+        "related_to finds children of an object or its datasets. Follow pagination.",
+        object_schema(
+            {
+                "kind": kind,
+                "type_code": string,
+                "space": string,
+                "project": string,
+                "collection": string,
+                "identifier": string,
+                "related_to": string,
+                "where": {
+                    "type": "object",
+                    "maxProperties": 12,
+                    "additionalProperties": {"type": "string", "maxLength": 1000},
+                },
+                **paging,
+            }
+        ),
+        search,
+    )
+    registry.add(
+        "openbis_recent_activity",
+        "Find latest recorded modifications in a complete account-visible inventory. "
+        "Defaults to EXPERIMENT collections. Narrow space/project/type for large "
+        "inventories. exclude_person is an exact modifier ID; do not infer colleagues.",
+        object_schema(
+            {
+                "kind": kind,
+                "type_code": string,
+                "space": string,
+                "project": string,
+                "limit": paging["limit"],
+                "exclude_person": string,
+            }
+        ),
+        recent_activity,
+    )
+    registry.add(
+        "openbis_guide",
+        "Read the Git-versioned openBIS workflow how-to and app documentation.",
+        object_schema(
+            {
+                "topic": {"enum": list(DOCS)},
+                "start": paging["offset"],
+                "length": {"type": "integer", "minimum": 100, "maximum": 18000},
+            }
+        ),
+        guide,
+    )
+    registry.add(
+        "openbis_open_gui",
+        "Return a link to the EXISTING GUI for creation, sample preparation, "
+        "measurement upload, or simulation import/export. Changes happen there. "
+        "No automatic writes or field prefilling.",
+        object_schema({"workflow": {"enum": list(ROUTES)}}, ["workflow"]),
+        open_gui,
+    )

@@ -4,6 +4,7 @@ import json
 import threading
 
 from .context import retrieve
+from .openbis import register_openbis
 from .operations import profile_name, register_common
 from .prompts import SYSTEM_PROMPT
 from .sessions import SessionStore
@@ -20,6 +21,7 @@ class AssistantService:
         self.cancel = threading.Event()
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
+        register_openbis(self.registry)
         if adapter:
             adapter.register(self.registry)
 
