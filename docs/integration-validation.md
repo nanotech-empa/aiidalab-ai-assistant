@@ -193,3 +193,42 @@ No new provider request containing scientific data was sent during consolidation
 The earlier provider-validation limits still apply. Existing GUIs handle
 openBIS writes and spectroscopy settings; this installation does not add missing
 field adapters or turn the scientific draft protocols into validated methods.
+
+## October 20: assistant review portal and hidden validation message
+
+A user-triggered ORCA review failed with "event loop is running but no greenback
+portal is available." The adapter returned only a generic instruction to inspect
+the validation message; its state tool omitted that message. This caused the
+assistant to ask the user to copy an error already displayed in its own app.
+
+The notebook already calls `load_profile()` in a separate initialization cell.
+The missing context was the assistant's cross-thread GUI dispatch: `call_soon`
+ran the review outside an asyncio task, whereas the notebook's portal belongs
+to its cell task. The shared panel now schedules an asyncio task on the widget
+thread and invokes callbacks through plumpy's public `run_with_portal` bridge
+when available. Older plumpy versions retain their existing bridge behavior.
+This follows greenback's [task-scoped portal semantics](https://greenback.readthedocs.io/en/latest/reference.html).
+
+The ORCA adapter now returns displayed messages and review readiness with the
+current form state, and propagates the actual message when review/submission
+fails. Display-only updates are excluded from the draft revision. The shared
+instructions require checking available app errors before asking the user to
+copy one.
+
+Validation:
+
+- The dispatch regression reproduced the exact portal exception before the fix.
+  All 40 core tests now pass.
+- All 21 ORCA adapter/interface tests pass, including a worker-initiated review
+  that executes the real geometry-import provenance calcfunction in a disposable
+  profile. It retains the original file and creates no CalcJob.
+- A regression verifies the actual error text reaches both the tool failure and
+  the state tool, with HTML removed and unchanged draft revision.
+- Ruff and Git whitespace checks pass for the changed shared code.
+- The user's idle ORCA panel was updated in its existing kernel. Its molecule,
+  settings, draft revision, conversation, model/effort and unsent question were
+  preserved. The state tool reads the reported error, and the corrected dispatch
+  runs an asynchronous probe successfully in that kernel.
+- No live review, simulation submission or model request was triggered by this
+  repair. The user can retry the original review in the open tab. The live
+  AiiDA configuration checksum is unchanged.

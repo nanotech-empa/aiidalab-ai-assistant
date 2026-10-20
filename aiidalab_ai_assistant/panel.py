@@ -173,14 +173,25 @@ class AssistantPanel(ipw.VBox):
             raise RuntimeError("GUI operations need a running notebook event loop")
         future = Future()
 
-        def execute():
+        async def execute():
             if future.set_running_or_notify_cancel():
                 try:
-                    future.set_result(callback())
+                    import plumpy
+
+                    # Widget callbacks need their own task/portal: the portal
+                    # opened for a notebook cell does not cover call_soon.
+                    # Older supported AiiDA/plumpy uses its previous loop bridge.
+                    run_with_portal = getattr(plumpy, "run_with_portal", None)
+                    result = (
+                        await run_with_portal(callback)
+                        if run_with_portal is not None
+                        else callback()
+                    )
+                    future.set_result(result)
                 except BaseException as exc:
                     future.set_exception(exc)
 
-        self._loop.call_soon_threadsafe(execute)
+        self._loop.call_soon_threadsafe(lambda: self._loop.create_task(execute()))
         try:
             return future.result(timeout=60)
         except TimeoutError:
