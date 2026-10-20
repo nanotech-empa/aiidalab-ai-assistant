@@ -1,1 +1,2 @@
 recursive-include aiidalab_ai_assistant/knowledge *.md
+include aiidalab_ai_assistant/*.js

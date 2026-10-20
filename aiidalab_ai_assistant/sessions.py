@@ -31,6 +31,13 @@ class SessionStore:
                     id INTEGER PRIMARY KEY, session TEXT, role TEXT,
                     content TEXT, metadata TEXT, created REAL);
                 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS images (
+                    id TEXT PRIMARY KEY, session TEXT, name TEXT, mime TEXT,
+                    width INTEGER, height INTEGER, data BLOB);
+                CREATE TRIGGER IF NOT EXISTS delete_session_images
+                    AFTER DELETE ON sessions BEGIN
+                        DELETE FROM images WHERE session=OLD.id;
+                    END;
             """)
         self.path.chmod(0o600)
 
@@ -131,11 +138,40 @@ class SessionStore:
                 (json.dumps(preferences),),
             )
 
-    def append(self, sid, role, content, **metadata):
+    def append(self, sid, role, content, *, images=(), **metadata):
+        from .images import validate_images
+
+        if images and role != "user":
+            raise ValueError("Only user messages may attach images.")
+        images = validate_images(images)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
                 raise ValueError("This conversation was deleted. Start a new chat.")
+            if images:
+                records = []
+                for image in images:
+                    identifier = str(uuid.uuid4())
+                    db.execute(
+                        "INSERT INTO images VALUES (?,?,?,?,?,?,?)",
+                        (
+                            identifier,
+                            sid,
+                            image["name"],
+                            image["mime"],
+                            image["width"],
+                            image["height"],
+                            image["data"],
+                        ),
+                    )
+                    records.append(
+                        {"id": identifier}
+                        | {
+                            key: image[key]
+                            for key in ("name", "mime", "width", "height")
+                        }
+                    )
+                metadata["images"] = records
             db.execute(
                 (
                     "INSERT INTO "
@@ -152,6 +188,30 @@ class SessionStore:
                     ),
                     (content[:70], sid),
                 )
+
+    def images(self, sid, records):
+        result = []
+        with self.connect() as db:
+            for record in records:
+                row = db.execute(
+                    "SELECT name,mime,width,height,data FROM images "
+                    "WHERE id=? AND session=?",
+                    (record["id"], sid),
+                ).fetchone()
+                if row is None:
+                    raise ValueError(
+                        "An image for this conversation is no longer available."
+                    )
+                result.append(
+                    dict(
+                        zip(
+                            ("name", "mime", "width", "height", "data"),
+                            row,
+                            strict=True,
+                        )
+                    )
+                )
+        return result
 
     def history(self, sid, limit=50):
         with self.connect() as db:
@@ -210,6 +270,7 @@ class SessionStore:
         with self.turn(sid), self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM events WHERE session=?", (sid,))
+            db.execute("DELETE FROM images WHERE session=?", (sid,))
             db.execute("DELETE FROM sessions WHERE id=?", (sid,))
             db.execute("DELETE FROM state WHERE key='active' AND value=?", (sid,))
 
@@ -229,5 +290,6 @@ class SessionStore:
                 (preferences,),
             )
             db.execute("DELETE FROM events")
+            db.execute("DELETE FROM images")
             db.execute("DELETE FROM sessions")
             db.execute("DELETE FROM state WHERE key='active'")

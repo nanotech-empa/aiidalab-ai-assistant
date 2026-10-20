@@ -6,6 +6,7 @@ import urllib.request
 from urllib.parse import urlparse
 
 from .client import AIServiceError
+from .images import provider_messages
 
 
 def check_endpoint(url):
@@ -95,7 +96,7 @@ class APIProvider:
             payload = {
                 "model": model,
                 "instructions": instructions,
-                "input": list(messages),
+                "input": provider_messages(messages, "openai"),
                 "store": False,
                 "tools": [{"type": "function", **t, "strict": False} for t in tools],
             }
@@ -143,7 +144,7 @@ class APIProvider:
             payload = {
                 "model": model,
                 "system": instructions,
-                "messages": list(messages),
+                "messages": provider_messages(messages, "anthropic"),
                 "max_tokens": 8192,
                 "tools": [
                     {

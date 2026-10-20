@@ -245,9 +245,26 @@ class CodexAppServer:
         thread = self.request("thread/start", options)
         thread_id = thread["thread"]["id"]
         actual_model = thread.get("model", model)
+        inputs = []
+        for message in messages:
+            inputs.append(
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {key: message[key] for key in ("role", "content")}
+                    ),
+                }
+            )
+            for image in message.get("images", []):
+                inputs.append(
+                    {"type": "text", "text": "Attached image: " + image["name"]}
+                )
+                inputs.append(
+                    {"type": "image", "url": image["data_url"], "detail": "high"}
+                )
         turn = {
             "threadId": thread_id,
-            "input": [{"type": "text", "text": json.dumps(messages)}],
+            "input": inputs or [{"type": "text", "text": "[]"}],
             "environments": [],
         }
         if model:

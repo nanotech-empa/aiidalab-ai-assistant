@@ -4,6 +4,7 @@ import json
 import threading
 
 from .context import retrieve
+from .images import data_url
 from .openbis import register_openbis
 from .operations import profile_name, register_common
 from .prompts import SYSTEM_PROMPT
@@ -30,7 +31,9 @@ class AssistantService:
             self.session_id, "tool", json.dumps(result), tool=name, arguments=args
         )
 
-    def answer(self, question, provider, model, effort="default", progress=None):
+    def answer(
+        self, question, provider, model, effort="default", progress=None, images=()
+    ):
         sid = self.session_id
         self.cancel.clear()
         with self.store.turn(sid):
@@ -45,7 +48,7 @@ class AssistantService:
                 )
             self.store.configure(sid, profile=profile)
             self.registry.pending.clear()
-            self.store.append(sid, "user", question)
+            self.store.append(sid, "user", question, images=images)
             if progress:
                 progress("Thinking")
             context = self.adapter.context() if self.adapter else {"app": "home"}
@@ -59,11 +62,29 @@ class AssistantService:
                 question + " " + str(context.get("app", ""))
             )
             messages = []
+            image_bytes = 0
             for event in self.store.history(sid, 50):
                 if event["role"] in {"user", "assistant"}:
-                    messages.append(
-                        {"role": event["role"], "content": event["content"]}
+                    message = {"role": event["role"], "content": event["content"]}
+                    attached = self.store.images(
+                        sid, event["metadata"].get("images", [])
                     )
+                    if attached:
+                        image_bytes += sum(len(image["data"]) for image in attached)
+                        if image_bytes > 32 * 1024 * 1024:
+                            raise ValueError(
+                                "Too many images in this conversation for one request. "
+                                "Start a new chat."
+                            )
+                        message["images"] = [
+                            {
+                                "name": image["name"],
+                                "mime": image["mime"],
+                                "data_url": data_url(image),
+                            }
+                            for image in attached
+                        ]
+                    messages.append(message)
                 elif event["role"] == "tool":
                     messages.append(
                         {

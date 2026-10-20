@@ -18,6 +18,11 @@ integrations; other apps use the same panel with their own form adapters.
   removes the history shared by Home and the scientific apps in this instance.
   Each button asks for confirmation. Provider/model/thinking preferences and
   sign-in are retained. Empty page-load chats do not clutter the saved list.
+- Drop or paste images anywhere inside the chat, or use **Browse images**.
+  Preview/remove attachments before Send. PNG, JPEG and WebP still images are
+  supported: up to four per message, 8 MiB each, 16 MiB combined and 20 million
+  pixels per image. Images are sent to the selected provider/model with the
+  question; a model with image support is required. No silent fallback is used.
 - Find calculations by label, description or state; inspect reports and status
   with verdi; discover installed apps from their declared capabilities.
 - Inspect the configured openBIS schema, records and recent recorded activity.
@@ -26,7 +31,8 @@ integrations; other apps use the same panel with their own form adapters.
   These routes do not yet prefill fields or execute imports/uploads.
 - Follow an app link and press Continue to attach its conversation and calculation.
   Conversations survive kernel restarts; one turn runs per conversation at a time.
-- In ORCA, load a stored geometry, populate scientific and resource fields,
+- In ORCA, load a stored geometry or generate a starting conformer from SMILES
+  using the existing GUI builder, populate scientific and resource fields,
   validate through the existing app, undo an edit, and prepare a review.
   Revision checks protect newer manual edits. Submitted inputs require Edit a copy.
 - Submission and process play/pause/kill display an action button with the proposed
@@ -119,9 +125,12 @@ scientific libraries to obtain the shared assistant.
 | AIIDALAB_ASSISTANT_APPS | App discovery root | AiiDAlab's configured apps directory |
 | AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Support/development memory topics under ~/opt/aiida-aiidalab-dev, plus bundled guidance |
 
-Chat messages, tool records and conversation settings are stored in
+Chat messages, original image attachments, tool records and conversation settings are stored in
 `conversations.sqlite` under the state directory. Deletion removes those records
 from the local store; it does not delete AiiDA calculations or openBIS records.
+Images remain available when continuing the chat in another app. The last 50
+events, including their attachments, supply model context; image data in that
+context is limited to 32 MiB per request. Start a new chat if that limit is reached.
 An answering chat cannot be deleted until its current operation finishes. A stale
 page cannot execute pending actions or append responses to a deleted conversation.
 
@@ -141,6 +150,17 @@ events are supplied as conversation context, without automatic summarization.
 Fixed-model, ephemeral-chat, two-command and support-only assumptions no longer
 apply. Current tool coverage is explicit:
 
+- A molecular drawing can be interpreted by the selected vision model, then
+  passed to `orca_import_smiles` in ORCA. Uncertain bonds, labels, charges or
+  stereochemistry require clarification before building. The resulting
+  conformer is a draft for inspection, not a quantum-optimized geometry.
+  The existing ORCA import workflow records the interpreted SMILES as its source
+  when storing the reviewed structure; the original drawing remains in chat
+  storage and is not automatically archived with the AiiDA structure.
+- Saying a molecule is brand new or asking to skip AiiDA/openBIS searches limits
+  historical discovery accordingly. The assistant can still inspect the form,
+  available apps and execution codes. Method/spin suggestions should explain
+  their scientific basis; the embedded assistant has no web-search tool yet.
 - run_verdi supports the inspection commands in READ_COMMANDS, with bounded
   output and timeouts. Process controls use a separate reviewed tool. Arbitrary
   Python/shell execution and arbitrary verdi mutations are not exposed.

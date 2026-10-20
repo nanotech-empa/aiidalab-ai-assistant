@@ -344,3 +344,73 @@ Validation scripts, logs and the UI screenshot are in
 `/tmp/assistant-chat-history-validation`. No packages or scientific backends
 changed. Image attachments and image-to-structure interpretation remain pending;
 the CDXML editor deployment does not implement those chat features.
+
+## October 20: image attachments and molecular-drawing drafts
+
+This update implements the image work left pending above. Home and ORCA share
+an anywidget composer supporting drop anywhere in the chat, clipboard image paste,
+Browse images, previews and removal. Text paste retains its usual behavior.
+Images can be sent alone or with a question. They use native image content in
+the selected provider request, retaining the selected model and thinking level.
+
+The composer validates actual PNG/JPEG/WebP bytes, rejects animations and corrupt
+files, and limits inputs to four images, 8 MiB each, 16 MiB per message and
+20 million pixels per image. Original bytes are stored transactionally in the
+private conversation SQLite database, separately from event metadata. Reopening
+or handing off a chat rehydrates its images. New chat clears pending attachments;
+late uploads are scoped to their composer revision. Delete this/all chats also
+removes image data. A database trigger covers deletion from older open kernels
+that do not yet know about the image table.
+
+The ORCA adapter adds `orca_import_smiles`. It uses the existing GUI's SMILES
+canonicalization and conformer generator, populates the visible structure and
+retains its existing SMILES import provenance. It rejects stale revisions and
+submitted forms. Scientific generation algorithms and submission rules are
+unchanged. The original drawing stays in chat storage; it is not automatically
+archived into AiiDA with the interpreted SMILES.
+
+Updated guidance distinguishes an interpreted graph, a generated starting
+conformer and a quantum-optimized result. It asks about consequential drawing
+ambiguities, explains charge/spin choices, and respects requests to skip
+AiiDA/openBIS discovery for brand-new molecules. Home can recommend/open ORCA
+with the saved conversation; the user presses Continue there before the adapter
+can edit that app's live form. CDXML editing still uses its existing GUI, and no
+web-search tool was added.
+
+Validation on Python 3.12.11, AiiDA 2.9.2, AiiDAlab 26.6.0 and ipywidgets 8.1.8:
+
+- All 60 shared-assistant tests pass, including native provider payloads, image
+  validation, persistence, follow-up context, deletion and composer lifecycle.
+  OpenAI API and Anthropic payload tests use mocked HTTP.
+- All eight ORCA adapter tests pass with disposable AiiDA/assistant state.
+  Benzene generated from SMILES has the expected formula and linked SMILES
+  source after review/storage. Invalid input, stale revisions and submitted
+  forms retain their existing structure. No CalcJob is created.
+- A live request to the installed ChatGPT/Codex provider with `gpt-6.1-sol`,
+  thinking `high`, correctly identifies a synthetic benzene drawing as benzene,
+  C6H6 and `c1ccccc1`. Only that public synthetic drawing and its question were
+  sent; the registry was empty and no live research/database context was used.
+- Chromium verifies Browse, drop onto the question field, clipboard image paste,
+  unchanged text paste, removal, New chat, image-only Send, Continue and deletion.
+  Its chat test uses disposable history and a synthetic response provider.
+  A fresh native ORCA page imports the interpreted benzene SMILES into the
+  visible builder without submitting. Test-created sessions are closed.
+- Browser testing caught and fixed detached-widget event binding and classic
+  notebook CSS overriding the hidden file input. A separate pre-existing Home
+  inline-script null `addEventListener` error remains outside this change; the
+  image controls and both app checks pass.
+- The assistant editable install was refreshed with `--no-deps
+  --no-build-isolation`. Its new anywidget and Pillow declarations use already
+  installed versions 0.9.13 and 12.1.1; no scientific dependencies were changed.
+  The JavaScript resource is packaged, `pip check` passes, and app-root audits
+  retain only the previous app metadata warnings. The user-approved local
+  AiiDAlab 26.6 exception remains in force.
+
+Protocol references checked against the installed app-server schema and official
+documentation: [OpenAI image inputs](https://developers.openai.com/api/docs/guides/images-vision),
+[app-server](https://learn.chatgpt.com/docs/app-server),
+[Anthropic vision](https://platform.claude.com/docs/en/build-with-claude/vision),
+and [anywidget](https://anywidget.dev/en/getting-started/).
+Validation scripts, screenshots and logs are in
+`/tmp/assistant-image-validation`. Reload Home/ORCA to create a panel with the
+new controls.

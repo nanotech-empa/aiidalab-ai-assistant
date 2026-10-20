@@ -11,6 +11,8 @@ from urllib.parse import parse_qs, urlparse
 import ipywidgets as ipw
 
 from .codex_client import CodexAppServer
+from .image_drop import ImageDrop
+from .images import data_url
 from .providers import APIProvider
 from .service import AssistantService
 from .sessions import SessionStore
@@ -126,6 +128,7 @@ class AssistantPanel(ipw.VBox):
         self.transcript = ipw.HTML(
             layout=ipw.Layout(max_height="420px", overflow="auto")
         )
+        self.image_drop = ImageDrop()
         self.actions = ipw.VBox()
         self.correction_button = ipw.Button(
             description="Suggest a memory correction", layout=ipw.Layout(width="auto")
@@ -146,6 +149,7 @@ class AssistantPanel(ipw.VBox):
                 ),
                 self.connection,
                 self.transcript,
+                self.image_drop,
                 self.question,
                 ipw.HBox([self.send, self.stop]),
                 self.status,
@@ -414,8 +418,11 @@ class AssistantPanel(ipw.VBox):
             self.store.settings(self.service.session_id)
         except ValueError:
             question = self.question.value
+            images = list(self.image_drop.images)
             self._new_chat()
             self.question.value = question
+            self.image_drop.images = images
+            self.image_drop._update()
             self.status.value = (
                 "This chat was deleted in another page. A new chat is ready."
             )
@@ -461,6 +468,7 @@ class AssistantPanel(ipw.VBox):
                 self._update_connection()
             self._refresh_sessions(preferred=sid)
             self.question.value = ""
+            self.image_drop.clear()
             self.status.value = ""
             self.actions.children = []
             self.correction_output.children = []
@@ -561,6 +569,18 @@ class AssistantPanel(ipw.VBox):
                     f'<div style="white-space:pre-wrap">'
                     f"{render_text(event['content'])}</div>"
                 )
+                for image in self.store.images(
+                    self.service.session_id, event["metadata"].get("images", [])
+                ):
+                    name = html.escape(image["name"], quote=True)
+                    chunks.append(
+                        f'<figure style="display:inline-block;margin:8px">'
+                        f'<a href="{data_url(image)}" download="{name}" '
+                        'title="Download original image">'
+                        f'<img src="{data_url(image)}" alt="{name}" '
+                        'style="max-width:260px;max-height:200px;object-fit:contain"></a>'
+                        f"<figcaption>{name}</figcaption></figure>"
+                    )
         self.transcript.value = "".join(chunks)
 
     def _set_busy(self, busy):
@@ -580,6 +600,7 @@ class AssistantPanel(ipw.VBox):
             self.refresh_models,
             self.sign_in,
             self.correction_button,
+            self.image_drop,
         ]:
             widget.disabled = busy
         self.stop.disabled = not busy
@@ -587,11 +608,13 @@ class AssistantPanel(ipw.VBox):
 
     def _send_question(self, _):
         question = self.question.value.strip()
-        if not question or self._busy:
+        images = list(self.image_drop.images)
+        if (not question and not images) or self._busy:
             return
         if not self._ensure_session():
             self.status.value += " Press Send again to send your message."
             return
+        question = question or "Please inspect the attached image."
         try:
             provider = self._client()
             model, effort = self.model.value, self.effort.value
@@ -610,8 +633,14 @@ class AssistantPanel(ipw.VBox):
         )
 
         def answer():
+            recorded = False
+
             def progress(stage):
                 def show():
+                    nonlocal recorded
+                    if not recorded:
+                        recorded = True
+                        self.image_drop.clear()
                     self._render()
                     self._refresh_sessions()
                     self.status.value = "<small>" + html.escape(stage) + "…</small>"
@@ -625,6 +654,7 @@ class AssistantPanel(ipw.VBox):
                     model,
                     effort,
                     progress,
+                    images=images,
                 )
                 self._dispatch(
                     lambda: setattr(
@@ -637,6 +667,8 @@ class AssistantPanel(ipw.VBox):
             finally:
 
                 def finished():
+                    if not recorded:
+                        self.question.value = question
                     self._set_busy(False)
                     self._render()
                     self._refresh_sessions()
@@ -767,4 +799,6 @@ class AssistantPanel(ipw.VBox):
             self.service.cancel.set()
         if getattr(self, "_codex", None):
             self._codex.close()
+        if hasattr(self, "image_drop"):
+            self.image_drop.close()
         super().close()
