@@ -141,11 +141,13 @@ def test_provider_tool_loop_and_exact_model_effort(kind, monkeypatch):
     assert result == {"text": "Paused", "model": "selected-model", "effort": "high"}
 
 
-def test_panel_model_capabilities_and_reload_do_not_switch_session(tmp_path):
+def test_panel_model_capabilities_and_explicit_continue(tmp_path):
     store = SessionStore(tmp_path)
     first = store.create("First")
     store.create("Second")
     panel = AssistantPanel(store=store, session_id=first, autoconnect=False)
+    assert panel.service.session_id != first
+    panel.refresh.click()
     panel._catalog = [
         {"id": "model-a", "efforts": ["low", "high"]},
         {"id": "model-b", "efforts": ["low", "max"]},
@@ -161,6 +163,7 @@ def test_panel_model_capabilities_and_reload_do_not_switch_session(tmp_path):
     panel.effort.value = "max"
     panel.close()
     next_panel = AssistantPanel(store=store, session_id=first, autoconnect=False)
+    assert next_panel.service.session_id != first
     assert next_panel.model.value == "model-b" and next_panel.effort.value == "max"
     next_panel._new_chat()
     assert next_panel.service.session_id != first
@@ -216,6 +219,7 @@ def test_switching_provider_session_clears_ephemeral_credentials(tmp_path):
         second, provider="anthropic", endpoint="https://api.anthropic.com/v1"
     )
     panel = AssistantPanel(store=store, session_id=first, autoconnect=False)
+    panel.refresh.click()
     panel.api_key.value = "test-key"
     panel._select(second)
     assert panel.provider.value == "anthropic"
@@ -242,5 +246,7 @@ def test_handoff_does_not_open_process_in_another_profile(tmp_path, monkeypatch)
     panel = AssistantPanel(
         adapter=adapter, store=store, session_id=sid, autoconnect=False
     )
+    assert not panel.status.value
+    panel.refresh.click()
     assert "another AiiDA profile" in panel.status.value
     panel.close()

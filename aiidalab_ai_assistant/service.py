@@ -16,7 +16,7 @@ class AssistantService:
         self, adapter=None, store=None, session_id=None, apps_url="../", apps_root=None
     ):
         self.store = store or SessionStore()
-        self.session_id = session_id or self.store.active()
+        self.session_id = session_id or self.store.create()
         self.adapter = adapter
         self.cancel = threading.Event()
         self.registry = ToolRegistry(self._audit)

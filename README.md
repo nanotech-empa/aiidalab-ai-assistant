@@ -10,13 +10,21 @@ integrations; other apps use the same panel with their own form adapters.
 - Choose ChatGPT/Codex, OpenAI API, or Anthropic API, a model, and a thinking level.
   Choices follow the conversation between apps. New chats inherit the choices,
   and each answer records its model and requested effort.
+- Each page load or reload starts an empty chat. Select a saved conversation and
+  press **Continue** to reopen it. App handoff links preselect their conversation
+  but also require Continue; opening a page does not restore its old chat or
+  calculation selection automatically.
+- **Delete this chat** removes the selected conversation; **Delete all chats**
+  removes the history shared by Home and the scientific apps in this instance.
+  Each button asks for confirmation. Provider/model/thinking preferences and
+  sign-in are retained. Empty page-load chats do not clutter the saved list.
 - Find calculations by label, description or state; inspect reports and status
   with verdi; discover installed apps from their declared capabilities.
 - Inspect the configured openBIS schema, records and recent recorded activity.
   Read the [workflow how-to](aiidalab_ai_assistant/knowledge/openbis-workflows.md)
   and open the existing sample, experiment and simulation GUIs for changes.
   These routes do not yet prefill fields or execute imports/uploads.
-- Follow an app link with the conversation and selected calculation attached.
+- Follow an app link and press Continue to attach its conversation and calculation.
   Conversations survive kernel restarts; one turn runs per conversation at a time.
 - In ORCA, load a stored geometry, populate scientific and resource fields,
   validate through the existing app, undo an edit, and prepare a review.
@@ -110,6 +118,12 @@ scientific libraries to obtain the shared assistant.
 | AIIDALAB_ASSISTANT_STATE | Private SQLite history and turn locks | ~/.local/share/aiidalab-assistant |
 | AIIDALAB_ASSISTANT_APPS | App discovery root | AiiDAlab's configured apps directory |
 | AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Support/development memory topics under ~/opt/aiida-aiidalab-dev, plus bundled guidance |
+
+Chat messages, tool records and conversation settings are stored in
+`conversations.sqlite` under the state directory. Deletion removes those records
+from the local store; it does not delete AiiDA calculations or openBIS records.
+An answering chat cannot be deleted until its current operation finishes. A stale
+page cannot execute pending actions or append responses to a deleted conversation.
 
 Matching knowledge sections are read on each turn with a content hash identifying
 their source. Configure directories from a Git checkout, including skill

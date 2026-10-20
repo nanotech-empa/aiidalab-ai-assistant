@@ -300,3 +300,47 @@ and browser screenshot are retained under
 `~/.local/share/aiidalab-consolidation/cdxml-editor-20261020T131319Z`.
 Surfaces deployment files remain local changes; no canonical PR or release
 branch was pushed.
+
+## October 20: fresh page chats and local history deletion
+
+The panel previously reopened the shared `active` conversation automatically,
+and Continue reopened whichever chat another page had most recently marked active.
+Each panel now starts a fresh conversation. A URL or constructor session ID only
+preselects a saved conversation; Continue explicitly opens the dropdown selection.
+The previous calculation selection is likewise attached only after Continue.
+
+The panel adds Delete this chat and Delete all chats with an inline confirmation.
+Deletion removes conversation settings, messages and tool records from the local
+SQLite store. Model/provider/effort/endpoint preferences are stored separately
+and migrate from the previous active settings. Chat deletion preserves these
+preferences and authentication. Empty new-page sessions are hidden from the saved
+list except for the current chat.
+
+Deletion is transactional and respects cross-kernel turn locks. Delete all also
+checks the older per-conversation locks held by existing notebook kernels.
+Deleted sessions reject late appends and pending-action execution; a stale panel
+opens a fresh conversation while retaining its unsent question for another Send.
+SQLite secure deletion is enabled for the active database. This does not manage
+separate backups or provider-side records.
+
+Validation:
+
+- All 48 shared-assistant tests pass, including seven lifecycle/deletion cases.
+  These cover explicit continuation, URL suggestions, preference migration,
+  cancellation, selective/all deletion, busy-chat protection, stale pages and
+  old pending actions. The deletion cases pass after the final lock-order change.
+- All six ORCA adapter tests pass in disposable AiiDA/assistant state, including
+  the actual provenance review callback. No live calculation is submitted.
+- Chromium verifies a new Home page and a real browser reload both start blank.
+  The same deployed panel is redirected to disposable history for actual clicks
+  on Cancel, Delete this chat and Delete all chats. Model/effort retention and
+  history removal pass. User history is not deleted by validation.
+- The connected idle Home kernel received the updated storage guards without
+  changing its displayed conversation or forms. Reloading loads the new controls.
+  Ruff, Git whitespace checks and the app-discovery audit pass; the audit retains
+  the previously observed app metadata warnings.
+
+Validation scripts, logs and the UI screenshot are in
+`/tmp/assistant-chat-history-validation`. No packages or scientific backends
+changed. Image attachments and image-to-structure interpretation remain pending;
+the CDXML editor deployment does not implement those chat features.

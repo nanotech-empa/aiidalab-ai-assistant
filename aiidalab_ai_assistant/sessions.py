@@ -6,11 +6,13 @@ import os
 import sqlite3
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 
 class SessionStore:
+    PREFERENCES = {"provider", "model", "effort", "endpoint"}
+
     def __init__(self, directory=None):
         self.directory = Path(
             directory
@@ -33,31 +35,61 @@ class SessionStore:
         self.path.chmod(0o600)
 
     def connect(self):
-        return sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15)
+        db.execute("PRAGMA secure_delete=ON")
+        return db
+
+    def _preferences(self, db):
+        row = db.execute("SELECT value FROM state WHERE key='preferences'").fetchone()
+        if row:
+            return json.loads(row[0])
+        # Migrate the existing model choices without copying conversation context.
+        row = db.execute(
+            "SELECT settings FROM sessions ORDER BY "
+            "(id=(SELECT value FROM state WHERE key='active')) DESC, created DESC "
+            "LIMIT 1"
+        ).fetchone()
+        settings = json.loads(row[0]) if row else {}
+        return {key: settings[key] for key in self.PREFERENCES if key in settings}
 
     def create(self, title="New conversation"):
         sid = str(uuid.uuid4())
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            preferences = json.dumps(self._preferences(db))
             db.execute(
-                "INSERT INTO sessions VALUES (?,?,?,?)", (sid, title, time.time(), "{}")
+                "INSERT OR REPLACE INTO state VALUES ('preferences',?)",
+                (preferences,),
+            )
+            db.execute(
+                "INSERT INTO sessions VALUES (?,?,?,?)",
+                (sid, title, time.time(), preferences),
             )
             db.execute("INSERT OR REPLACE INTO state VALUES ('active',?)", (sid,))
         return sid
 
     def active(self):
         with self.connect() as db:
-            row = db.execute("SELECT value FROM state WHERE key='active'").fetchone()
+            row = db.execute(
+                "SELECT value FROM state WHERE key='active' "
+                "AND value IN (SELECT id FROM sessions)"
+            ).fetchone()
         return row[0] if row else self.create()
 
     def select(self, sid):
-        self.settings(sid)
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
+                raise ValueError("Unknown conversation")
             db.execute("INSERT OR REPLACE INTO state VALUES ('active',?)", (sid,))
 
-    def list(self):
+    def list(self, include_empty=True):
         with self.connect() as db:
             return db.execute(
-                "SELECT id,title FROM sessions ORDER BY created DESC"
+                "SELECT id,title FROM sessions WHERE ? OR title!='New conversation' "
+                "OR EXISTS (SELECT 1 FROM events WHERE session=sessions.id) "
+                "ORDER BY created DESC",
+                (include_empty,),
             ).fetchall()
 
     def settings(self, sid):
@@ -86,9 +118,24 @@ class SessionStore:
             db.execute(
                 "UPDATE sessions SET settings=? WHERE id=?", (json.dumps(settings), sid)
             )
+            preferences = self._preferences(db)
+            preferences.update(
+                {
+                    key: value
+                    for key, value in changes.items()
+                    if key in self.PREFERENCES
+                }
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO state VALUES ('preferences',?)",
+                (json.dumps(preferences),),
+            )
 
     def append(self, sid, role, content, **metadata):
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
+                raise ValueError("This conversation was deleted. Start a new chat.")
             db.execute(
                 (
                     "INSERT INTO "
@@ -119,7 +166,29 @@ class SessionStore:
         ]
 
     @contextmanager
+    def _history_lock(self, exclusive=False):
+        with (self.directory / ".history.lock").open("a") as handle:
+            mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+            try:
+                fcntl.flock(handle, mode | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError(
+                    "Chat history is in use in another page. "
+                    "Wait for its current operation to finish, then try again."
+                ) from exc
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+    @contextmanager
     def turn(self, sid):
+        with self._history_lock(), self._turn_lock(sid):
+            self.settings(sid)  # A deleted chat cannot execute pending actions.
+            yield
+
+    @contextmanager
+    def _turn_lock(self, sid):
         # OS locks are released on kernel death; no stale turn flags to recover.
         sid = str(uuid.UUID(sid))
         with (self.directory / (sid + ".lock")).open("a") as handle:
@@ -136,3 +205,29 @@ class SessionStore:
                 yield
             finally:
                 fcntl.flock(handle, fcntl.LOCK_UN)
+
+    def delete(self, sid):
+        with self.turn(sid), self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM events WHERE session=?", (sid,))
+            db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+            db.execute("DELETE FROM state WHERE key='active' AND value=?", (sid,))
+
+    def delete_all(self):
+        with (
+            self._history_lock(exclusive=True),
+            ExitStack() as locks,
+            self.connect() as db,
+        ):
+            db.execute("BEGIN IMMEDIATE")
+            # Also respect turns in kernels running the earlier per-chat lock code.
+            for (sid,) in db.execute("SELECT id FROM sessions ORDER BY id").fetchall():
+                locks.enter_context(self._turn_lock(sid))
+            preferences = json.dumps(self._preferences(db))
+            db.execute(
+                "INSERT OR REPLACE INTO state VALUES ('preferences',?)",
+                (preferences,),
+            )
+            db.execute("DELETE FROM events")
+            db.execute("DELETE FROM sessions")
+            db.execute("DELETE FROM state WHERE key='active'")

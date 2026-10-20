@@ -55,9 +55,7 @@ class AssistantPanel(ipw.VBox):
             session_id = parse_qs(urlparse(url).query).get("assistant_session", [None])[
                 0
             ]
-        self.service = AssistantService(
-            adapter, self.store, session_id, apps_url, apps_root
-        )
+        self.service = AssistantService(adapter, self.store, None, apps_url, apps_root)
         self._codex = None
         self._catalog = []
         self._autoconnect = autoconnect
@@ -106,9 +104,18 @@ class AssistantPanel(ipw.VBox):
         )
         self.refresh = ipw.Button(
             description="Continue",
-            tooltip="Reload the conversation selected in another app",
+            tooltip="Open the selected saved conversation",
         )
         self.new = ipw.Button(description="New chat")
+        self.delete_this = ipw.Button(
+            description="Delete this chat",
+            tooltip="Delete the conversation selected in the list",
+            layout=ipw.Layout(width="auto"),
+        )
+        self.delete_all = ipw.Button(
+            description="Delete all chats", layout=ipw.Layout(width="auto")
+        )
+        self.delete_confirmation = ipw.VBox()
         self.question = ipw.Textarea(
             placeholder="Ask about calculations, apps, or the settings in this view…",
             layout=ipw.Layout(width="100%", height="85px"),
@@ -131,6 +138,8 @@ class AssistantPanel(ipw.VBox):
                     [self.sessions, self.refresh, self.new],
                     layout=ipw.Layout(flex_flow="row wrap"),
                 ),
+                ipw.HBox([self.delete_this, self.delete_all]),
+                self.delete_confirmation,
                 ipw.HBox(
                     [self.provider, self.model, self.effort, self.refresh_models],
                     layout=ipw.Layout(flex_flow="row wrap"),
@@ -147,13 +156,15 @@ class AssistantPanel(ipw.VBox):
         )
         self.add_class("aiidalab-assistant")
         self._load_settings()
-        self._refresh_sessions()
+        self._refresh_sessions(preferred=session_id)
         self._render()
         self._loading = False
         self.send.on_click(self._send_question)
         self.stop.on_click(lambda _: self.service.cancel.set())
-        self.refresh.on_click(lambda _: self._select(self.store.active()))
+        self.refresh.on_click(lambda _: self._select(self.sessions.value))
         self.new.on_click(self._new_chat)
+        self.delete_this.on_click(lambda _: self._request_delete(all_chats=False))
+        self.delete_all.on_click(lambda _: self._request_delete(all_chats=True))
         self.sessions.observe(self._session_changed, names="value")
         self.provider.observe(self._provider_changed, names="value")
         self.model.observe(self._model_changed, names="value")
@@ -248,13 +259,14 @@ class AssistantPanel(ipw.VBox):
 
     def _save_settings(self, _=None):
         if not self._loading:
-            self.store.configure(
-                self.service.session_id,
-                provider=self.provider.value,
-                model=self.model.value,
-                effort=self.effort.value,
-                endpoint=self.endpoint.value,
-            )
+            choices = {
+                "provider": self.provider.value,
+                "model": self.model.value,
+                "effort": self.effort.value,
+                "endpoint": self.endpoint.value,
+            }
+            self._ensure_session()
+            self.store.configure(self.service.session_id, **choices)
 
     def _provider_changed(self, _):
         if self._loading:
@@ -372,18 +384,43 @@ class AssistantPanel(ipw.VBox):
 
             self._dispatch(finished)
 
-    def _refresh_sessions(self):
+    def _refresh_sessions(self, preferred=None):
         loading = self._loading
         self._loading = True
         try:
-            self.sessions.options = [(title, sid) for sid, title in self.store.list()]
-            self.sessions.value = self.service.session_id
+            rows = dict(self.store.list(include_empty=False))
+            current = self.service.session_id
+            rows.setdefault(current, "New conversation")
+            if preferred and preferred not in rows:
+                title = dict(self.store.list()).get(preferred)
+                if title is not None:
+                    rows[preferred] = title
+            selected = preferred or self.sessions.value
+            self.sessions.options = [(title, sid) for sid, title in rows.items()]
+            self.sessions.value = selected if selected in rows else current
         finally:
             self._loading = loading
 
     def _session_changed(self, change):
-        if not self._loading and change["new"] != self.service.session_id:
-            self._select(change["new"])
+        if not self._loading:
+            self.delete_confirmation.children = []
+            if change["new"] != self.service.session_id:
+                self.status.value = "Press Continue to open the selected conversation."
+            else:
+                self.status.value = ""
+
+    def _ensure_session(self):
+        try:
+            self.store.settings(self.service.session_id)
+        except ValueError:
+            question = self.question.value
+            self._new_chat()
+            self.question.value = question
+            self.status.value = (
+                "This chat was deleted in another page. A new chat is ready."
+            )
+            return False
+        return True
 
     def _new_chat(self, _=None):
         if self._busy:
@@ -399,12 +436,18 @@ class AssistantPanel(ipw.VBox):
         self._select(sid)
 
     def _select(self, sid):
-        if self._busy:
+        if self._busy or not sid:
+            return
+        try:
+            self.store.select(sid)
+        except ValueError:
+            self._ensure_session()
+            self._refresh_sessions()
+            self.status.value = "That conversation was deleted. Choose another chat."
             return
         previous_connection = (self.provider.value, self.endpoint.value)
         self._loading = True
         try:
-            self.store.select(sid)
             self.service = AssistantService(
                 self._adapter, self.store, sid, self._apps_url, self._apps_root
             )
@@ -416,8 +459,12 @@ class AssistantPanel(ipw.VBox):
                 self._catalog = []
                 self.model.options = []
                 self._update_connection()
-            self._refresh_sessions()
+            self._refresh_sessions(preferred=sid)
+            self.question.value = ""
+            self.status.value = ""
             self.actions.children = []
+            self.correction_output.children = []
+            self.delete_confirmation.children = []
             self._render()
         finally:
             self._loading = False
@@ -430,6 +477,44 @@ class AssistantPanel(ipw.VBox):
             and self.provider.value == "codex"
         ):
             self._background(self._fetch_models)
+
+    def _request_delete(self, all_chats):
+        if self._busy:
+            return
+        sid = self.sessions.value
+        title = dict(self.store.list()).get(sid, "New conversation")
+        scope = (
+            "all saved chats in this AiiDAlab instance" if all_chats else f"“{title}”"
+        )
+        confirm = ipw.Button(description="Delete", button_style="danger")
+        cancel = ipw.Button(description="Cancel")
+
+        def remove(_):
+            if self._busy:
+                return
+            try:
+                if all_chats:
+                    self.store.delete_all()
+                else:
+                    self.store.delete(sid)
+            except (ValueError, RuntimeError) as exc:
+                self.status.value = html.escape(str(exc))
+                self.delete_confirmation.children = []
+                self._refresh_sessions()
+                return
+            self.delete_confirmation.children = []
+            if all_chats or sid == self.service.session_id:
+                self._new_chat()
+            else:
+                self._refresh_sessions(preferred=self.service.session_id)
+            self.status.value = "All chats deleted." if all_chats else "Chat deleted."
+
+        confirm.on_click(remove)
+        cancel.on_click(lambda _: setattr(self.delete_confirmation, "children", []))
+        self.delete_confirmation.children = [
+            ipw.HTML(f"Permanently delete {html.escape(scope)}?"),
+            ipw.HBox([confirm, cancel]),
+        ]
 
     def _attach_selection(self):
         from .operations import profile_name
@@ -483,6 +568,8 @@ class AssistantPanel(ipw.VBox):
         for widget in [
             self.send,
             self.new,
+            self.delete_this,
+            self.delete_all,
             self.refresh,
             self.sessions,
             self.provider,
@@ -501,6 +588,9 @@ class AssistantPanel(ipw.VBox):
     def _send_question(self, _):
         question = self.question.value.strip()
         if not question or self._busy:
+            return
+        if not self._ensure_session():
+            self.status.value += " Press Send again to send your message."
             return
         try:
             provider = self._client()

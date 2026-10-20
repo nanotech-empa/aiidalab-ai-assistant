@@ -1,0 +1,172 @@
+from types import SimpleNamespace
+
+import ipywidgets as ipw
+import pytest
+
+from aiidalab_ai_assistant.panel import AssistantPanel
+from aiidalab_ai_assistant.service import AssistantService
+from aiidalab_ai_assistant.sessions import SessionStore
+from aiidalab_ai_assistant.tools import object_schema
+
+
+def saved_chat(store, title="Saved question"):
+    sid = store.create()
+    store.configure(sid, provider="codex", model="chosen", effort="high")
+    store.append(sid, "user", title)
+    store.append(sid, "tool", "Private tool evidence", tool="lookup")
+    store.append(sid, "assistant", "Saved answer")
+    return sid
+
+
+def confirm_delete(panel, all_chats=False):
+    (panel.delete_all if all_chats else panel.delete_this).click()
+    panel.delete_confirmation.children[1].children[0].click()
+
+
+def test_reload_starts_empty_and_continue_uses_selected_chat(tmp_path, monkeypatch):
+    store = SessionStore(tmp_path)
+    saved = saved_chat(store)
+    store.configure(saved, selection={"app": "orca"}, profile="old-profile")
+    monkeypatch.setattr(
+        "IPython.get_ipython",
+        lambda: SimpleNamespace(
+            user_ns={"jupyter_notebook_url": f"/app.ipynb?assistant_session={saved}"}
+        ),
+    )
+    panel = AssistantPanel(store=store, autoconnect=False)
+    assert panel.service.session_id != saved
+    assert panel.sessions.value == saved
+    assert panel.transcript.value == ""
+    assert panel.model.value == "chosen" and panel.effort.value == "high"
+    assert "selection" not in store.settings(panel.service.session_id)
+    assert "profile" not in store.settings(panel.service.session_id)
+    # A different tab changing the global selection must not redirect Continue.
+    other = saved_chat(store, "Another question")
+    store.select(other)
+    monkeypatch.setattr(
+        "aiidalab_ai_assistant.operations.profile_name", lambda: "old-profile"
+    )
+    panel.refresh.click()
+    assert panel.service.session_id == saved
+    assert "Saved question" in panel.transcript.value
+    panel.sessions.value = other
+    assert panel.service.session_id == saved
+    panel.refresh.click()
+    assert panel.service.session_id == other
+    panel.close()
+    reloaded = AssistantPanel(store=store, autoconnect=False)
+    assert reloaded.transcript.value == ""
+    assert reloaded.service.session_id not in (saved, other)
+    reloaded.close()
+
+
+def test_delete_selected_chat_cancel_and_reset(tmp_path):
+    store = SessionStore(tmp_path)
+    deleted = saved_chat(store)
+    kept = saved_chat(store, "Keep this")
+    panel = AssistantPanel(store=store, session_id=deleted, autoconnect=False)
+    panel.refresh.click()
+    panel.delete_this.click()
+    panel.delete_confirmation.children[1].children[1].click()  # Cancel
+    assert store.history(deleted)
+    panel.question.value = "Unsent question"
+    panel.correction_output.children = [ipw.HTML("Old correction")]
+    panel.actions.children = [ipw.Button(description="Old pending action")]
+    confirm_delete(panel)
+    assert deleted not in dict(store.list())
+    assert store.history(deleted) == []
+    assert store.history(kept)
+    assert panel.transcript.value == panel.question.value == ""
+    assert not panel.actions.children and not panel.correction_output.children
+    assert panel.service.session_id not in (deleted, kept)
+    panel.close()
+
+
+def test_delete_all_preserves_preferences_and_other_files(tmp_path):
+    store = SessionStore(tmp_path)
+    saved_chat(store)
+    saved_chat(store, "Second question")
+    untouched = tmp_path / "other-app-data"
+    untouched.write_text("keep")
+    panel = AssistantPanel(store=store, autoconnect=False)
+    panel.api_key.value = "in-memory-only"
+    confirm_delete(panel, all_chats=True)
+    assert store.list() == [(panel.service.session_id, "New conversation")]
+    with store.connect() as db:
+        assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 0
+    assert untouched.read_text() == "keep"
+    assert panel.api_key.value == "in-memory-only"
+    assert panel.transcript.value == ""
+    panel.close()
+    reloaded = AssistantPanel(store=SessionStore(tmp_path), autoconnect=False)
+    assert reloaded.model.value == "chosen" and reloaded.effort.value == "high"
+    assert reloaded.api_key.value == ""
+    assert len(reloaded.sessions.options) == 1  # No list of empty page-load chats.
+    reloaded.close()
+
+
+def test_delete_busy_chats_is_atomic_and_does_not_restore_deleted_data(tmp_path):
+    store, other = SessionStore(tmp_path), SessionStore(tmp_path)
+    first, second = saved_chat(store), saved_chat(store, "Second")
+    with store.turn(first):
+        with pytest.raises(RuntimeError):
+            other.delete(first)
+        with pytest.raises(RuntimeError):
+            other.delete_all()
+        assert store.history(second)
+    # Legacy notebook kernels may hold only the original per-conversation lock.
+    with store._turn_lock(first), pytest.raises(RuntimeError):
+        other.delete_all()
+    assert len(store.list()) == 2
+    other.delete_all()
+    for sid in (first, second):
+        with pytest.raises(ValueError):
+            store.append(sid, "assistant", "late response")
+        with pytest.raises(ValueError):
+            store.configure(sid, model="stale")
+    assert store.list() == []
+    with store.connect() as db:
+        assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 0
+
+
+def test_deleted_chat_cannot_execute_an_old_pending_action(tmp_path):
+    store = SessionStore(tmp_path)
+    service = AssistantService(store=store, apps_root=tmp_path)
+    calls = []
+    service.registry.add(
+        "submit", "Submit", object_schema(), lambda: calls.append(True), action=True
+    )
+    token = service.registry.call("submit", {})["action_id"]
+    store.delete(service.session_id)
+    with pytest.raises(ValueError):
+        service.approve(token)
+    assert calls == []
+
+
+def test_stale_panel_recovers_without_sending_or_losing_question(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    deleted = panel.service.session_id
+    SessionStore(tmp_path).delete_all()
+    panel.question.value = "My next question"
+    panel._send_question(None)
+    assert panel.question.value == "My next question"
+    assert panel.transcript.value == ""
+    assert panel.service.session_id != deleted
+    assert "Press Send again" in panel.status.value
+    assert store.history(panel.service.session_id) == []
+    panel.close()
+
+
+def test_preferences_migrate_from_old_database_without_conversation_context(tmp_path):
+    store = SessionStore(tmp_path)
+    old = saved_chat(store)
+    store.configure(old, selection={"app": "orca"}, profile="private-profile")
+    with store.connect() as db:
+        db.execute("DELETE FROM state WHERE key='preferences'")
+    new = SessionStore(tmp_path).create()
+    assert store.settings(new) == {
+        "provider": "codex",
+        "model": "chosen",
+        "effort": "high",
+    }

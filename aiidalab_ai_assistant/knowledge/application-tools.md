@@ -13,7 +13,10 @@ the available reports do not establish the cause.
 
 Use list_apps to inspect installed capabilities. Use open_app with a calculation
 UUID to carry the conversation into its app. Return the exact navigation link.
-The conversation remains available after restarting a notebook kernel.
+Pages start with an empty chat, including after reload. A navigation link
+preselects its saved conversation; the user must press Continue to reopen it
+and attach its calculation selection. Saved chats remain available after
+restarting a notebook kernel unless the user deletes them.
 
 # Configuring ORCA
 
