@@ -31,7 +31,10 @@ class CodexAppServer:
         self._next_id = 0
         self._pending = {}
         self._notifications = queue.Queue()
+        self._login_notifications = queue.Queue()
         self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._closed = threading.Event()
         self._thread_id = None
         self._process = subprocess.Popen(
             [executable or find_codex(), "app-server", "--stdio"],
@@ -56,26 +59,40 @@ class CodexAppServer:
         self.notify("initialized")
 
     def _read(self):
-        for line in self._process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            waiter = (
-                self._pending.get(message.get("id"))
-                if "method" not in message
-                else None
-            )
-            if waiter:
-                waiter.put(message)
-            elif "method" in message:
-                self._notifications.put(message)
+        try:
+            for line in self._process.stdout:
+                try:
+                    self._route(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        finally:
+            self._closed.set()
+            for waiter in list(self._pending.values()):
+                try:
+                    waiter.put_nowait(
+                        {"error": {"message": "The Codex service closed."}}
+                    )
+                except queue.Full:
+                    pass
+
+    def _route(self, message):
+        waiter = (
+            self._pending.get(message.get("id")) if "method" not in message else None
+        )
+        if waiter:
+            waiter.put(message)
+        elif message.get("method") == "account/login/completed":
+            # Authentication must never consume tool calls or turn completion.
+            self._login_notifications.put(message)
+        elif "method" in message:
+            self._notifications.put(message)
 
     def _send(self, message):
         if self._process.poll() is not None:
             raise AIServiceError("The Codex service stopped unexpectedly.")
-        self._process.stdin.write(json.dumps(message) + "\n")
-        self._process.stdin.flush()
+        with self._write_lock:
+            self._process.stdin.write(json.dumps(message) + "\n")
+            self._process.stdin.flush()
 
     def request(self, method, params=None):
         with self._lock:
@@ -106,17 +123,23 @@ class CodexAppServer:
         return self.request("account/login/start", {"type": "chatgptDeviceCode"})
 
     def wait_for_login(self, login_id, timeout=600):
-        while True:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._closed.is_set():
+                raise AIServiceError("The Codex service closed during sign-in.")
             try:
-                message = self._notifications.get(timeout=timeout)
-            except queue.Empty as exc:
-                raise AIServiceError("ChatGPT sign-in timed out.") from exc
+                message = self._login_notifications.get(
+                    timeout=min(0.3, max(0, deadline - time.monotonic()))
+                )
+            except queue.Empty:
+                continue
             if message.get("method") == "account/login/completed":
                 params = message.get("params", {})
                 if params.get("loginId") == login_id:
                     if not params.get("success"):
                         raise AIServiceError(params.get("error") or "Sign-in failed.")
                     return
+        raise AIServiceError("ChatGPT sign-in timed out.")
 
     def ask(self, prompt):
         if not self._thread_id:
@@ -237,6 +260,8 @@ class CodexAppServer:
         deadline = time.monotonic() + 900
         try:
             while time.monotonic() < deadline:
+                if self._closed.is_set():
+                    raise AIServiceError("The Codex service stopped unexpectedly.")
                 if cancel and cancel.is_set():
                     raise AIServiceError("Stopped")
                 try:
@@ -297,7 +322,13 @@ class CodexAppServer:
                     return {"text": text, "model": actual_model, "effort": effort}
             raise AIServiceError("The selected model did not finish within 15 minutes")
         except BaseException:
-            self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id})
+            if not self._closed.is_set():
+                try:
+                    self.request(
+                        "turn/interrupt", {"threadId": thread_id, "turnId": turn_id}
+                    )
+                except AIServiceError:
+                    pass
             raise
 
     def close(self):

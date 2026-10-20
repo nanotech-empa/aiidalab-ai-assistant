@@ -44,6 +44,8 @@ class AssistantService:
             self.store.configure(sid, profile=profile)
             self.registry.pending.clear()
             self.store.append(sid, "user", question)
+            if progress:
+                progress("Thinking")
             context = self.adapter.context() if self.adapter else {"app": "home"}
             instructions = (
                 SYSTEM_PROMPT + "\nCurrent app state:\n" + json.dumps(context)
@@ -70,6 +72,14 @@ class AssistantService:
                             + event["content"],
                         }
                     )
+            original_audit = self.registry.audit
+
+            def audit(name, args, result):
+                original_audit(name, args, result)
+                if progress:
+                    progress("Thinking")
+
+            self.registry.audit = audit
             try:
                 result = provider.answer(
                     instructions,
@@ -83,6 +93,8 @@ class AssistantService:
             except Exception as exc:
                 self.store.append(sid, "error", str(exc), model=model, effort=effort)
                 raise
+            finally:
+                self.registry.audit = original_audit
             self.store.append(
                 sid,
                 "assistant",

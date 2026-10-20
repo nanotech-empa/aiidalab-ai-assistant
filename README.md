@@ -30,6 +30,11 @@ device sign-in in Connection. Its model catalog supplies supported reasoning
 levels. There is no silent model fallback. Application turns use the registered
 app tools and no Codex execution environment.
 
+An existing ChatGPT login is reused automatically. Connection shows "signed in"
+and disables the sign-in button when connected; API URL/key fields are shown only
+for API providers. During a turn, the question and completed tool evidence appear
+immediately, even while the final answer is still being prepared.
+
 OpenAI uses the Responses API. Its model catalog does not advertise per-model
 effort support, so explicit effort choices are offered and unsupported choices
 produce an error. Anthropic uses the Messages API, reads effort capabilities

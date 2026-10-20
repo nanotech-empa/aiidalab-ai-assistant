@@ -62,6 +62,8 @@ class AssistantPanel(ipw.VBox):
         self._catalog = []
         self._autoconnect = autoconnect
         self._busy = False
+        self._authenticating = False
+        self._connected = False
         self._loading = True
         self.provider = ipw.Dropdown(
             description="Provider",
@@ -158,7 +160,7 @@ class AssistantPanel(ipw.VBox):
         self.effort.observe(self._save_settings, names="value")
         self.endpoint.observe(self._save_settings, names="value")
         self.refresh_models.on_click(lambda _: self._background(self._fetch_models))
-        self.sign_in.on_click(lambda _: self._background(self._login))
+        self.sign_in.on_click(self._start_login)
         self.correction_button.on_click(self._correction)
         self._attach_selection()
         if autoconnect and self._loop is not None and self.provider.value == "codex":
@@ -217,6 +219,21 @@ class AssistantPanel(ipw.VBox):
             [(effort, effort)] if effort != "default" else []
         )
         self.effort.value = effort
+        self._update_connection()
+
+    def _update_connection(self):
+        codex = self.provider.value == "codex"
+        self.endpoint.layout.display = "none" if codex else ""
+        self.api_key.layout.display = "none" if codex else ""
+        self.sign_in.layout.display = "" if codex else "none"
+        self.account_status.layout.display = "" if codex else "none"
+        self.sign_in.disabled = self._busy or self._authenticating or self._connected
+        self.sign_in.description = (
+            "ChatGPT connected" if self._connected else "Sign in with ChatGPT"
+        )
+        self.connection.set_title(
+            0, "Connection · signed in" if codex and self._connected else "Connection"
+        )
 
     def _save_settings(self, _=None):
         if not self._loading:
@@ -232,6 +249,8 @@ class AssistantPanel(ipw.VBox):
         if self._loading:
             return
         self._catalog = []
+        self._connected = False
+        self.account_status.value = ""
         self.api_key.value = ""
         self.model.options = []
         self.model.value = ""
@@ -241,6 +260,7 @@ class AssistantPanel(ipw.VBox):
             else "https://api.openai.com/v1"
         )
         self._model_changed()
+        self._update_connection()
         self._save_settings()
 
     def _model_changed(self, _=None):
@@ -293,9 +313,11 @@ class AssistantPanel(ipw.VBox):
                 )
             self._model_changed()
             if account is not None:
+                self._connected = account
                 self.account_status.value = (
                     "Signed in" if account else "Sign in to use ChatGPT"
                 )
+                self._update_connection()
             if previous_effort == self.effort.value:
                 self.status.value = (
                     "<small>Model catalog refreshed. Account access is checked "
@@ -304,21 +326,40 @@ class AssistantPanel(ipw.VBox):
 
         self._dispatch(apply)
 
+    def _start_login(self, _=None):
+        if self._busy or self._authenticating:
+            return
+        self._authenticating = True
+        self._set_busy(True)
+        self.stop.disabled = True
+        self._background(self._login)
+
     def _login(self):
-        client = self._dispatch(self._client)
-        if not isinstance(client, CodexAppServer):
-            raise ValueError("Choose ChatGPT / Codex for browser sign-in")
-        login = client.start_device_login()
-        self._dispatch(
-            lambda: setattr(
-                self.account_status,
-                "value",
-                f'<a href="{html.escape(login["verificationUrl"], quote=True)}" '
-                f'target="_blank">Sign in</a> · code {html.escape(login["userCode"])}',
-            )
-        )
-        client.wait_for_login(login["loginId"])
-        self._fetch_models()
+        try:
+            client = self._dispatch(self._client)
+            if not isinstance(client, CodexAppServer):
+                raise ValueError("Choose ChatGPT / Codex for browser sign-in")
+            if not client.account():
+                login = client.start_device_login()
+                login_url = html.escape(login["verificationUrl"], quote=True)
+                self._dispatch(
+                    lambda: setattr(
+                        self.account_status,
+                        "value",
+                        f'<a href="{login_url}" '
+                        f'target="_blank">Complete ChatGPT sign-in</a> · '
+                        f"code {html.escape(login['userCode'])}",
+                    )
+                )
+                client.wait_for_login(login["loginId"])
+            self._fetch_models()
+        finally:
+
+            def finished():
+                self._authenticating = False
+                self._set_busy(False)
+
+            self._dispatch(finished)
 
     def _refresh_sessions(self):
         loading = self._loading
@@ -359,8 +400,11 @@ class AssistantPanel(ipw.VBox):
             self._load_settings()
             if previous_connection != (self.provider.value, self.endpoint.value):
                 self.api_key.value = ""
+                self._connected = False
+                self.account_status.value = ""
                 self._catalog = []
                 self.model.options = []
+                self._update_connection()
             self._refresh_sessions()
             self.actions.children = []
             self._render()
@@ -441,6 +485,7 @@ class AssistantPanel(ipw.VBox):
         ]:
             widget.disabled = busy
         self.stop.disabled = not busy
+        self._update_connection()
 
     def _send_question(self, _):
         question = self.question.value.strip()
@@ -464,19 +509,21 @@ class AssistantPanel(ipw.VBox):
         )
 
         def answer():
+            def progress(stage):
+                def show():
+                    self._render()
+                    self._refresh_sessions()
+                    self.status.value = "<small>" + html.escape(stage) + "…</small>"
+
+                self._dispatch(show)
+
             try:
                 result = self.service.answer(
                     question,
                     provider,
                     model,
                     effort,
-                    lambda tool: self._dispatch(
-                        lambda: setattr(
-                            self.status,
-                            "value",
-                            "<small>" + html.escape(tool) + "…</small>",
-                        )
-                    ),
+                    progress,
                 )
                 self._dispatch(
                     lambda: setattr(

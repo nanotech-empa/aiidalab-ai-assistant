@@ -46,3 +46,25 @@ Environment: Python 3.12.11, AiiDA 2.9.2, AiiDAlab 26.6.0, ipywidgets 8.1.8.
 The installed ORCA distribution declares AiiDAlab >=26.9.0, so pip check reports
 that pre-existing mismatch. The adapter imports and tests successfully here;
 no platform dependencies or version floors were changed to suppress the mismatch.
+
+## October 20: stalled reply after device sign-in
+
+The user's first live status question completed two searches and a verdi status
+call but never displayed a final answer. Inspection of the preview kernel showed
+both the login watcher and the answer worker waiting on the same notification
+queue. The login watcher discarded unrelated tool/reply notifications. The
+earlier synthetic probe and GUI-only checks had not covered overlapping login.
+
+Authentication completion now has its own event queue. Writes to the app-server
+pipe are serialized, login timeout uses an absolute deadline, and service closure
+wakes waiters. Existing authentication is reused; the panel prevents another
+sign-in when connected and blocks Send during an actual login. User questions
+and completed tool evidence are rendered before the final answer.
+
+All 32 core tests pass, including the interleaved authentication/tool/final-answer
+regression and connection-state/progress checks. The user's existing preview
+widget was replaced in its own kernel with its conversation and model preferences
+preserved. It reports signed in and Send enabled; mutation tools remain disabled.
+The original question is populated but was not resent: automatic approval review
+rejected the live retry's external transfer of AiiDA status context. The user can
+retry with Send; a live post-fix answer is not yet verified.
