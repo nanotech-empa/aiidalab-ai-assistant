@@ -931,8 +931,16 @@ class AssistantPanel(ipw.VBox):
         from .feedback import prepare_draft, publish_draft
         from .tools import ToolRegistry
 
-        correction = ipw.Textarea(description="Correction")
-        evidence = ipw.Textarea(description="Evidence")
+        correction = ipw.Textarea(
+            description="Correction",
+            layout=ipw.Layout(width="100%", height="140px"),
+            style={"description_width": "90px"},
+        )
+        evidence = ipw.Textarea(
+            description="Evidence",
+            layout=ipw.Layout(width="100%", height="110px"),
+            style={"description_width": "90px"},
+        )
         preview = ipw.Textarea(
             disabled=True, layout=ipw.Layout(width="100%", height="230px")
         )
@@ -952,6 +960,9 @@ class AssistantPanel(ipw.VBox):
             model, effort = self.model.value, self.effort.value
             corrected, source = correction.value, evidence.value
             prepare.disabled = publish.disabled = True
+            draft.clear()
+            preview.value = ""
+            status.value = "Checking GitHub access and preparing the memory proposal…"
             self._set_busy(True)
 
             def work():
@@ -981,6 +992,9 @@ class AssistantPanel(ipw.VBox):
                         status.value = "Review this diff before opening its draft PR."
 
                     self._dispatch(show)
+                except Exception as exc:
+                    message = html.escape(str(exc))
+                    self._dispatch(lambda: setattr(status, "value", message))
                 finally:
                     self._dispatch(lambda: setattr(prepare, "disabled", False))
                     self._dispatch(lambda: self._set_busy(False))

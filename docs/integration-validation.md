@@ -674,3 +674,40 @@ checks pass. The exact live parent lookups above succeed with the updated tool.
 Both idle user panels received the shared instructions and refreshed openBIS
 tool definitions while preserving conversation history, settings and drafts.
 No model requests, scientific submissions, openBIS writes or restarts ran.
+
+## October 21: memory correction permission check in notebook kernels
+
+Preparing the user's correction failed before calling Kimi with a JSON parsing
+error reported as a GitHub authentication failure. Authentication and repository
+permissions were valid. The notebook kernels inherited `CLICOLOR_FORCE=1` and
+`FORCE_COLOR=1`; `gh repo view --json` therefore included ANSI colour sequences
+even though stdout was captured. The same command outside the kernels returned
+plain JSON and succeeded. Removing ANSI sequences from the captured diagnostic
+output confirmed the expected repository and permission, and a subprocess-local
+no-colour environment made the original JSON query parse correctly.
+
+The feedback subprocess runner now sets `NO_COLOR=1`, disables forced colour and
+removes `GH_FORCE_TTY` only in its child environment. It leaves the notebook
+environment and authentication intact. Permission responses are checked for the
+expected repository and JSON shape, and malformed output has a specific message
+instead of being mislabeled as failed authentication.
+
+Correction and evidence inputs now use the panel width. Preparation progress
+and failures appear in the correction form; retrying clears an obsolete preview
+and disables publication until a new proposal succeeds. Input text is retained.
+
+Validation:
+
+- Ten focused feedback/context tests pass, including the observed forced-colour
+  environment, permission boundaries, selected Kimi/default-thinking forwarding,
+  preview-only preparation, failure messages and invalidation of an old draft.
+  The provider in these tests is simulated; no live model response is claimed.
+- The updated permission check succeeds in worker threads in both existing user
+  notebook kernels with `ADMIN` access. Their environment remains unchanged.
+- The open ORCA correction form was rebuilt with both entered texts preserved.
+  Home and ORCA retain their model settings, conversation and draft input.
+- Focused Ruff and whitespace checks pass. No GitHub writes, provider requests,
+  calculation actions, credential changes or server restarts were performed.
+
+The user will retry preparation from the GUI and review the generated proposal
+before choosing whether to publish its draft PR.

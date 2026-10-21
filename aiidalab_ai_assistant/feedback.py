@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -40,8 +41,14 @@ class MemoryDraft:
 
 
 def _run(args, cwd=None, timeout=120):
+    # Notebook kernels set FORCE_COLOR/CLICOLOR_FORCE even for captured pipes.
+    # gh then adds ANSI escapes to --json output. Keep the override local to
+    # these subprocesses; never change the notebook's own environment.
+    env = os.environ.copy()
+    env.update(NO_COLOR="1", CLICOLOR_FORCE="0", FORCE_COLOR="0")
+    env.pop("GH_FORCE_TTY", None)
     result = subprocess.run(
-        args, cwd=cwd, text=True, capture_output=True, timeout=timeout
+        args, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env
     )
     if result.returncode:
         raise AIServiceError((result.stderr or result.stdout).strip()[:2000])
@@ -60,8 +67,15 @@ def github_permission():
                 timeout=30,
             )
         )
-    except (AIServiceError, json.JSONDecodeError) as exc:
+    except json.JSONDecodeError:
+        return None, "GitHub returned unreadable permission data. Try the check again."
+    except AIServiceError as exc:
         return None, f"GitHub authentication check failed: {exc}"
+    if not isinstance(data, dict) or data.get("nameWithOwner") != REPO:
+        return (
+            None,
+            "GitHub did not return permissions for the shared memory repository.",
+        )
     permission = data.get("viewerPermission")
     if permission not in ALLOWED_PERMISSIONS:
         return (
