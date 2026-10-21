@@ -7,7 +7,8 @@ integrations; other apps use the same panel with their own form adapters.
 
 ## Implemented behavior
 
-- Choose ChatGPT/Codex, OpenAI API, or Anthropic API, a model, and a thinking level.
+- Choose ChatGPT/Codex, OpenAI API, Anthropic API, or CSCS Inference, a model,
+  and an available thinking setting.
   Choices follow the conversation between apps. New chats inherit the choices,
   and each answer records its model and requested effort.
 - Each page load or reload starts an empty chat. Select a saved conversation and
@@ -40,6 +41,53 @@ integrations; other apps use the same panel with their own form adapters.
 - Retrieve matching local Git memory and operating guidance. The memory correction
   form uses the selected model/effort, previews a diff, and opens a draft PR only
   when clicked.
+
+## CSCS Inference
+
+Select **CSCS Inference**, expand **Connection**, enter the key in the password
+field and press **Refresh models**. The default API URL is
+`https://api.inference.cscs.ch/v1`. The model list comes from the authenticated
+`/models` endpoint; documented model names are never presented as proof of account
+access. Gemma 4 31B is preselected if listed, then Kimi K2.7-Code, otherwise the
+first returned model. You can select another model or enter its exact ID.
+
+CSCS uses its native `/chat/completions` interface, including image content,
+function calls and tool results. It receives the same current form state,
+conversation selection, history, application tools and relevant Git guidance as
+the other providers. The existing tool registry still validates arguments and
+requires review for submission/process controls. The adapter never switches to
+another model/provider or silently removes an image.
+
+Capabilities are documented hints checked on October 21, 2026, not results of
+authenticated testing. Gemma exposes **Provider default**, **Thinking on** and
+**Thinking off**, using vLLM's `chat_template_kwargs.enable_thinking`. Acceptance
+by the CSCS deployment remains to be tested with a real key. Other models use
+their server default until a supported control is established. Apertus thinking
+variants are marked **Chat only** and receive context but no tools, following
+CSCS's documented restriction. Known text-only models reject image conversations
+locally; choose an image-capable model to continue them. Unknown models can be
+tried explicitly and server errors are shown without automatic fallback.
+
+Each answer displays the provider-reported input, output and total token usage,
+summed across its tool requests, plus recorded conversation usage in tokens and
+M tokens. Missing counters are not replaced with estimates; partial reporting
+is labelled. Known usage before a later transport error is retained. Reasoning
+tokens already included in output totals are not added again. These are usage
+counts, not price estimates; CSCS currently does not distinguish cached and
+uncached input pricing. Older conversations/providers without saved counters
+are excluded from recorded totals.
+
+The key remains in the current panel and is cleared when changing provider.
+Enter it again after opening a new page/kernel, including a handoff to ORCA.
+Local Git guidance is read from the checkout automatically on every turn, without
+executing skill scripts or pulling Git. Expand **Git guidance used** below an
+answer to see its source filenames and content hashes.
+
+References: [CSCS API and capabilities](https://docs.cscs.ch/services/inference/api/),
+[vLLM request protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
+Local protocol/browser tests are recorded in
+[integration validation](docs/integration-validation.md); live CSCS inference
+and model quality still require an account key.
 
 ## Providers and thinking
 
@@ -123,7 +171,7 @@ scientific libraries to obtain the shared assistant.
 | --- | --- | --- |
 | AIIDALAB_ASSISTANT_STATE | Private SQLite history and turn locks | ~/.local/share/aiidalab-assistant |
 | AIIDALAB_ASSISTANT_APPS | App discovery root | AiiDAlab's configured apps directory |
-| AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Support/development memory topics under ~/opt/aiida-aiidalab-dev, plus bundled guidance |
+| AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Support/development memory topics and reference guides under ~/opt/aiida-aiidalab-dev, plus bundled guidance |
 
 Chat messages, original image attachments, tool records and conversation settings are stored in
 `conversations.sqlite` under the state directory. Deletion removes those records
@@ -139,6 +187,14 @@ their source. Configure directories from a Git checkout, including skill
 directories when appropriate. This retrieves text; it does not execute arbitrary
 skill scripts. The installed app tools determine what the assistant can do.
 Memory repositories are not automatically pulled or committed.
+
+Default retrieval uses `memory/topics` and `references` from both
+`aiida-aiidalab-dev` and `aiidalab-user-support` in that checkout, plus the shared
+assistant's bundled guidance. It ignores common conversational words, weights
+headings/filenames, and selects at most two sections per source so a long memory
+file cannot fill the entire context. Up to five excerpts (4,000 characters each,
+18,000 overall) are supplied. Retrieved historical facts still require live
+verification; they do not override the user's scope or the assistant's tools.
 
 Each kernel owns its provider connection and live widgets. SQLite shares history,
 selections and preferences; filesystem locks serialize turns. This first version

@@ -11,6 +11,8 @@ from urllib.parse import parse_qs, urlparse
 import ipywidgets as ipw
 
 from .codex_client import CodexAppServer
+from .cscs import ENDPOINT as CSCS_ENDPOINT
+from .cscs import CSCSProvider, capabilities, model_note
 from .image_drop import ImageDrop
 from .images import data_url
 from .providers import APIProvider
@@ -71,6 +73,7 @@ class AssistantPanel(ipw.VBox):
                 ("ChatGPT / Codex", "codex"),
                 ("OpenAI API", "openai"),
                 ("Anthropic API", "anthropic"),
+                ("CSCS Inference", "cscs"),
             ],
         )
         self.model = ipw.Combobox(
@@ -82,6 +85,8 @@ class AssistantPanel(ipw.VBox):
         self.model.add_class("assistant-model")
         self.effort.add_class("assistant-thinking")
         self.refresh_models = ipw.Button(description="Refresh models", icon="refresh")
+        self.model_note = ipw.HTML()
+        self.usage = ipw.HTML()
         self.endpoint = ipw.Text(
             description="API URL",
             value="https://api.openai.com/v1",
@@ -148,6 +153,12 @@ class AssistantPanel(ipw.VBox):
                     layout=ipw.Layout(flex_flow="row wrap"),
                 ),
                 self.connection,
+                self.model_note,
+                ipw.HTML(
+                    "<small>Uses the current app context and relevant local "
+                    "Git guidance automatically.</small>"
+                ),
+                self.usage,
                 self.transcript,
                 self.image_drop,
                 self.question,
@@ -228,7 +239,15 @@ class AssistantPanel(ipw.VBox):
             if self._codex is None:
                 self._codex = CodexAppServer()
             return self._codex
+        if self.provider.value == "cscs":
+            return CSCSProvider(self.api_key.value, self.endpoint.value)
         return APIProvider(self.provider.value, self.api_key.value, self.endpoint.value)
+
+    def _default_endpoint(self):
+        return {
+            "anthropic": "https://api.anthropic.com/v1",
+            "cscs": CSCS_ENDPOINT,
+        }.get(self.provider.value, "https://api.openai.com/v1")
 
     def _load_settings(self):
         settings = self.store.settings(self.service.session_id)
@@ -236,16 +255,33 @@ class AssistantPanel(ipw.VBox):
         self.model.value = settings.get("model", "")
         self.endpoint.value = settings.get(
             "endpoint",
-            "https://api.anthropic.com/v1"
-            if self.provider.value == "anthropic"
-            else "https://api.openai.com/v1",
+            self._default_endpoint(),
         )
         effort = settings.get("effort", "default")
-        self.effort.options = [("Provider default", "default")] + (
-            [(effort, effort)] if effort != "default" else []
+        levels = (
+            capabilities(self.model.value)["efforts"]
+            if self.provider.value == "cscs"
+            else ([effort] if effort != "default" else [])
         )
+        self.effort.options = [("Provider default", "default")] + [
+            (self._effort_label(e), e) for e in levels
+        ]
+        if effort not in ["default", *levels]:
+            effort = "default"
         self.effort.value = effort
+        self._update_model_note()
         self._update_connection()
+
+    @staticmethod
+    def _effort_label(value):
+        return {"enabled": "Thinking on", "disabled": "Thinking off"}.get(value, value)
+
+    def _update_model_note(self):
+        self.model_note.value = (
+            "<small>" + html.escape(model_note(self.model.value)) + "</small>"
+            if self.provider.value == "cscs" and self.model.value
+            else ""
+        )
 
     def _update_connection(self):
         codex = self.provider.value == "codex"
@@ -281,11 +317,9 @@ class AssistantPanel(ipw.VBox):
         self.api_key.value = ""
         self.model.options = []
         self.model.value = ""
-        self.endpoint.value = (
-            "https://api.anthropic.com/v1"
-            if self.provider.value == "anthropic"
-            else "https://api.openai.com/v1"
-        )
+        self.endpoint.value = self._default_endpoint()
+        if self.provider.value != "codex":
+            self.connection.selected_index = 0
         self._model_changed()
         self._update_connection()
         self._save_settings()
@@ -296,6 +330,8 @@ class AssistantPanel(ipw.VBox):
         current = self.effort.value
         entry = next((m for m in self._catalog if m["id"] == self.model.value), None)
         levels = entry["efforts"] if entry else []
+        if self.provider.value == "cscs":
+            levels = capabilities(self.model.value)["efforts"]
         if self.provider.value == "openai" and not levels:
             # The OpenAI /models catalog does not advertise effort support.
             # Send the user's exact selection and surface rejection; never downgrade.
@@ -310,7 +346,7 @@ class AssistantPanel(ipw.VBox):
                 "ultra",
             ]
         self.effort.options = [("Provider default", "default")] + [
-            (e, e) for e in levels
+            (self._effort_label(e), e) for e in levels
         ]
         self.effort.value = current if current in ["default", *levels] else "default"
         if current != self.effort.value:
@@ -318,6 +354,7 @@ class AssistantPanel(ipw.VBox):
                 f"<small>{html.escape(current)} is unavailable for this model. "
                 "Thinking is set to provider default.</small>"
             )
+        self._update_model_note()
         self._save_settings()
 
     def _fetch_models(self):
@@ -547,7 +584,8 @@ class AssistantPanel(ipw.VBox):
 
     def _render(self):
         chunks = []
-        for event in self.store.history(self.service.session_id):
+        history = self.store.history(self.service.session_id)
+        for event in history:
             if event["role"] == "tool":
                 chunks.append(
                     "<details><summary>"
@@ -569,6 +607,19 @@ class AssistantPanel(ipw.VBox):
                     f'<div style="white-space:pre-wrap">'
                     f"{render_text(event['content'])}</div>"
                 )
+                if meta.get("usage"):
+                    chunks.append(
+                        "<p><small>"
+                        + html.escape(self._usage_text(meta["usage"]))
+                        + "</small></p>"
+                    )
+                if meta.get("knowledge_sources"):
+                    sources = "\n".join(meta["knowledge_sources"])
+                    chunks.append(
+                        "<details><summary>Git guidance used</summary><pre>"
+                        + html.escape(sources)
+                        + "</pre></details>"
+                    )
                 for image in self.store.images(
                     self.service.session_id, event["metadata"].get("images", [])
                 ):
@@ -582,6 +633,29 @@ class AssistantPanel(ipw.VBox):
                         f"<figcaption>{name}</figcaption></figure>"
                     )
         self.transcript.value = "".join(chunks)
+        # Conversation totals include older events beyond the rendered context.
+        recorded = [
+            event["metadata"]["usage"]
+            for event in self.store.history(self.service.session_id, limit=-1)
+            if event["metadata"].get("usage")
+        ]
+        total = sum(u["total_tokens"] for u in recorded)
+        self.usage.value = (
+            f"<small>Recorded usage in this chat: {total:,} tokens "
+            f"({total / 1_000_000:.4f} M). "
+            "Only requests with saved usage are included.</small>"
+            if recorded
+            else ""
+        )
+
+    @staticmethod
+    def _usage_text(usage):
+        partial = " (partial reporting)" if not usage.get("complete") else ""
+        return (
+            f"Usage{partial}: {usage['input_tokens']:,} input + "
+            f"{usage['output_tokens']:,} output = {usage['total_tokens']:,} tokens "
+            f"({usage['total_tokens'] / 1_000_000:.4f} M)"
+        )
 
     def _set_busy(self, busy):
         self._busy = busy
@@ -620,6 +694,12 @@ class AssistantPanel(ipw.VBox):
             model, effort = self.model.value, self.effort.value
             if not model:
                 raise ValueError("Select a model first")
+            if isinstance(provider, CSCSProvider):
+                previous_images = any(
+                    e["metadata"].get("images")
+                    for e in self.store.history(self.service.session_id)
+                )
+                provider.validate(model, effort, bool(images) or previous_images)
         except Exception as exc:
             self.status.value = html.escape(str(exc))
             return

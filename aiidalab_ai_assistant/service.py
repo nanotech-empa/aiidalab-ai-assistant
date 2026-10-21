@@ -1,6 +1,7 @@
 """Notebook-independent conversation service; adapters supply the active GUI."""
 
 import json
+import re
 import threading
 
 from .context import retrieve
@@ -58,9 +59,11 @@ class AssistantService:
             instructions += "\nConversation selection:\n" + json.dumps(
                 saved.get("selection", {})
             )
-            instructions += "\nRelevant dated knowledge:\n" + retrieve(
-                question + " " + str(context.get("app", ""))
+            knowledge = retrieve(question + " " + str(context.get("app", "")))
+            sources = list(
+                dict.fromkeys(re.findall(r"\[Memory source: ([^\]\n]+)\]", knowledge))
             )
+            instructions += "\nRelevant dated knowledge:\n" + knowledge
             messages = []
             image_bytes = 0
             for event in self.store.history(sid, 50):
@@ -114,7 +117,15 @@ class AssistantService:
                     self.cancel,
                 )
             except Exception as exc:
-                self.store.append(sid, "error", str(exc), model=model, effort=effort)
+                self.store.append(
+                    sid,
+                    "error",
+                    str(exc),
+                    model=model,
+                    effort=effort,
+                    usage=getattr(exc, "usage", None),
+                    knowledge_sources=sources,
+                )
                 raise
             finally:
                 self.registry.audit = original_audit
@@ -124,6 +135,8 @@ class AssistantService:
                 result["text"],
                 model=result["model"],
                 effort=result["effort"],
+                usage=result.get("usage"),
+                knowledge_sources=sources,
             )
             return result
 

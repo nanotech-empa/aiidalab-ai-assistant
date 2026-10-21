@@ -414,3 +414,74 @@ and [anywidget](https://anywidget.dev/en/getting-started/).
 Validation scripts, screenshots and logs are in
 `/tmp/assistant-image-validation`. Reload Home/ORCA to create a panel with the
 new controls.
+
+## October 21: CSCS provider and shared Git context
+
+The shared panel now offers CSCS Inference at
+`https://api.inference.cscs.ch/v1`. Its dedicated adapter uses Bearer
+authentication, the authenticated model catalog and native Chat Completions
+requests. Text/image content, JSON tool definitions, tool results and reasoning
+needed within a tool turn are handled without replacing the application service
+or its validation/action-review registry. Images and user-selected models are
+never silently replaced. Truncated responses do not execute their tool calls.
+
+The provider receives the same live app context, selection and conversation
+history as the existing providers. Default local retrieval now includes both
+skills' `references` directories as well as `memory/topics` from the agent
+repository (`~/opt/aiida-aiidalab-dev`, inspected at `835e824`). Common words are
+excluded from retrieval scoring, headings/filenames are weighted, and a single
+source can supply at most two of five bounded excerpts. Updated checkout files
+are read on the next turn. Neither Git pulls nor skill scripts are executed.
+Each answer records and displays the selected source filenames/content hashes.
+The current source-scope, scientific-validation and action-review rules continue
+to take precedence over historical guidance.
+
+Capability hints are based on the CSCS documentation checked October 21, 2026.
+Gemma 4 31B offers default/on/off thinking; explicit on/off uses vLLM's documented
+`chat_template_kwargs.enable_thinking` field. Other models retain their server
+default until their configurable controls are established. CSCS's Apertus
+thinking variants receive context without tool definitions and are labelled
+chat-only. Known text-only models reject image conversations before transmission.
+The actual models available to a key always come from `/models`.
+
+CSCS response usage is accumulated over tool steps, saved with the answer/error
+and shown per answer and per conversation, in tokens and M tokens. Reasoning
+subcounts are not added on top of output totals. Missing usage is not estimated,
+partial reporting is labelled, and successful response usage is retained if a
+later request fails. No credential is saved in conversation settings, history
+or guidance. API keys must be entered again in new page kernels.
+
+Validation in the existing Python 3.12.11/AiiDA 2.9.2/AiiDAlab 26.6.0 environment:
+
+- All 76 assistant tests pass. New tests cover authentication/catalog access,
+  native image payloads, default/on/off thinking, tool loops and argument-error
+  recovery, preserved action review, model mismatch/truncation guards, chat-only
+  models, cancellation, missing/partial usage and HTTP errors without key leaks.
+- A service test reads a synthetic reference from the default agent-repository
+  layout, verifies that the current form and reference reach the CSCS system
+  message, modifies the reference, then verifies the next turn gets its updated
+  text/hash. Usage and source records survive reopening the local history.
+- All eight ORCA adapter tests pass with disposable AiiDA and assistant state.
+  Existing scientific backends and dependency declarations are unchanged.
+- Chromium opens the deployed Home and ORCA pages, redirects only test-created
+  panels to disposable history, selects CSCS and uses the real HTTP adapter
+  against a local Chat Completions simulator with a synthetic key. Catalog
+  refresh, Gemma thinking selection, image upload, context transmission, tool
+  calls and visible token totals pass. The actual ORCA builder creates C6H6 and
+  the adapter enables optimization through the existing form. No live
+  calculation is reviewed/stored or submitted. All test-created sessions close.
+  The simulator's token counts are test fixtures, not measured model usage.
+- Focused Ruff/Git whitespace checks and `pip check` pass. App-root audits retain
+  the existing app metadata warnings. The editable install imports the new
+  provider directly; no dependency installation or platform upgrade was needed.
+
+The CSCS key has not yet been supplied. Authenticated CSCS inference, the
+deployment's acceptance of the Gemma thinking switch, tool-parser behavior and
+scientific answer quality remain unverified. Protocol compatibility and local
+integration are implemented and tested; this is not a claim of live CSCS success.
+
+Validation scripts, logs and screenshots are under
+`/tmp/cscs-assistant-validation`. Reload Home/ORCA, select CSCS Inference, enter
+the key in Connection and press Refresh models when it becomes available.
+References: [CSCS API](https://docs.cscs.ch/services/inference/api/) and
+[vLLM protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
