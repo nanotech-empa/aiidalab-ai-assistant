@@ -591,3 +591,43 @@ Validation:
 Browser scripts, synthetic test state and screenshots are under
 `/tmp/cscs-request-stall`. These checks validate the UI and credential lifecycle;
 they do not add a claim of live geometry optimization or simulation submission.
+
+## October 21: openBIS links incorrectly reported missing records
+
+The eight records in the user's screenshot all exist on the configured dev205
+instance, verified individually by their permIDs through the guarded read-only
+connector. Two are named Benzene; the other six are derivatives returned by a
+substring name search. Names alone do not establish chemical identity.
+
+The assistant's URL builder used form encoding: spaces in JSON became `+`.
+The deployed ELN-LIMS `Util.queryString` preserves raw parameter values and
+`MainController._changeViewNext` uses `JSON.parse(decodeURIComponent(arg))`.
+That decoder leaves `+` untouched. Parsing failed and the sample route searched
+for the entire encoded JSON string as an ID, triggering its missing-item alert.
+The previous Python test used `parse_qs`, whose plus decoding concealed the bug.
+
+New links use compact JSON and percent encoding. Displaying saved tool results
+or Markdown replies repairs old links only when their known ELN-LIMS route has
+JSON that fails percent decoding but succeeds with form decoding. This preserves
+the original server, record, unrelated parameters and conversation evidence;
+already valid links remain unchanged. Shared guidance now explicitly separates
+exact name matches from derivatives returned by substring searches.
+
+Validation:
+
+- 41 focused openBIS, chat-history and assistant tests pass. Regression coverage
+  follows the frontend decoder for object, dataset and collection links, checks
+  special characters, and verifies repaired saved-chat rendering without changing
+  stored events. Focused Ruff and whitespace checks pass.
+- Chromium executes the actual query reader, argument decoder and sample-route
+  branch downloaded from the deployed public JavaScript. The read facade is
+  replaced with a capture function: all eight old URLs pass an incorrect ID,
+  while all corrected/repaired URLs pass the exact API-verified permID. This
+  checks navigation logic without performing an authenticated browser login.
+- Both idle user Home and ORCA panels were refreshed in place and now display
+  eight correctly encoded links each. Conversations, model settings and draft
+  input were preserved. No provider requests, calculation actions, openBIS
+  writes, dependency changes or server restarts were needed.
+
+Sanitized record evidence and the browser-route reproduction are under
+`/tmp/openbis-record-link-fix`.

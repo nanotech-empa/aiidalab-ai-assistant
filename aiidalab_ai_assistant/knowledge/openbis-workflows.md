@@ -28,6 +28,10 @@ Inspect the appropriate live type with `openbis_schema`. Query properties using
 to `MOLECULE`, search `{"NAME": "*benzene*"}`; also check an available IUPAC-name
 field if needed. A name match or a sum formula alone does not prove chemical
 identity. Follow all pages before claiming no records exist.
+Separate exact name matches from substring matches in the answer: a search for
+`*benzene*` also returns ethylbenzene and other derivatives, which are not benzene.
+Inspect available structural evidence before proposing a record as the molecule
+to use; label a match based only on its name accordingly.
 
 `MOLECULE` represents chemical identity; `ATOMISTIC_MODEL` represents geometry.
 Finite molecules and periodic products can both be `MOLECULE`, distinguished

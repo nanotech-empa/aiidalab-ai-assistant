@@ -1,17 +1,27 @@
+import html
 import json
+import re
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 
 import pandas as pd
 import pytest
 
 from aiidalab_ai_assistant import openbis
-from aiidalab_ai_assistant.panel import AssistantPanel
+from aiidalab_ai_assistant.panel import AssistantPanel, render_text
 from aiidalab_ai_assistant.sessions import SessionStore
 from aiidalab_ai_assistant.tools import ToolRegistry
 
 
-def test_record_links_visible_even_if_assistant_omits_them(tmp_path):
+def frontend_view_data(url):
+    # ELN-LIMS Util.queryString keeps raw values; MainController then uses
+    # JSON.parse(decodeURIComponent(value)). parse_qs would conceal the bug.
+    fields = dict(field.split("=", 1) for field in urlsplit(url).query.split("&"))
+    return json.loads(unquote(fields["viewData"]))
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_record_links_visible_even_if_assistant_omits_them(tmp_path, legacy):
     store = SessionStore(tmp_path)
     panel = AssistantPanel(store=store, autoconnect=False)
     sid = panel.service.session_id
@@ -21,9 +31,23 @@ def test_record_links_visible_even_if_assistant_omits_them(tmp_path):
         [{"permId": "record-1", "NAME": "Benzene <example>"}],
         "objects",
     )
+    if legacy:
+        rows[0]["url"] = (
+            rows[0]["url"].split("?")[0]
+            + "?"
+            + urlencode(
+                {
+                    "viewName": "showViewSamplePageFromPermId",
+                    "viewData": json.dumps({"permIdOrIdentifier": "record-1"}),
+                }
+            )
+        )
+        with pytest.raises(ValueError):
+            frontend_view_data(rows[0]["url"])
     rows.append({"permId": "bad", "url": "javascript:alert(1)"})
     store.append(sid, "tool", json.dumps({"items": rows}), tool="openbis_search")
     store.append(sid, "assistant", "I found benzene.")
+    saved_events = store.history(sid)
     panel._render()
     after_answer = panel.transcript.value.split("I found benzene.")[1]
     assert 'class="assistant-record-links"' in after_answer
@@ -31,6 +55,9 @@ def test_record_links_visible_even_if_assistant_omits_them(tmp_path):
     assert 'href="https://example.org/openbis/webapp/eln-lims/' in after_answer
     assert 'href="javascript:' not in panel.transcript.value
     assert 'target="_blank" rel="noopener noreferrer"' in after_answer
+    displayed_url = html.unescape(re.search(r'href="([^"]+)"', after_answer)[1])
+    assert frontend_view_data(displayed_url) == {"permIdOrIdentifier": "record-1"}
+    assert store.history(sid) == saved_events
     panel.close()
 
 
@@ -145,9 +172,77 @@ def test_server_filters_pagination_plain_data_and_redaction(monkeypatch):
     assert result["items"][0]["parents"] == ["/SPACE/PROJECT/MOL1"]
     link = urlsplit(result["items"][0]["url"])
     assert link.path == "/openbis/webapp/eln-lims/"
-    assert json.loads(parse_qs(link.query)["viewData"][0]) == {
+    assert frontend_view_data(result["items"][0]["url"]) == {
         "permIdOrIdentifier": "record-1",
     }
+
+
+@pytest.mark.parametrize(
+    "kind,row,expected",
+    [
+        ("objects", {"permId": "record-1"}, {"permIdOrIdentifier": "record-1"}),
+        ("datasets", {"code": "data-1"}, {"permIdOrIdentifier": "data-1"}),
+        (
+            "collections",
+            {"permId": "experiment-1", "identifier": "/SPACE/PROJECT/EXPERIMENT"},
+            ["/SPACE/PROJECT/EXPERIMENT", False],
+        ),
+        (
+            "objects",
+            {"permId": "example + space & percent% / ü"},
+            {"permIdOrIdentifier": "example + space & percent% / ü"},
+        ),
+    ],
+)
+def test_record_links_use_frontend_compatible_encoding(kind, row, expected):
+    result = openbis._links(
+        SimpleNamespace(url="https://example.org/openbis"), [row], kind
+    )
+    url = result[0]["url"]
+    assert frontend_view_data(url) == expected
+    assert "+" not in url
+    assert openbis.repair_record_url(url) == url
+
+    legacy = (
+        url.split("?")[0]
+        + "?"
+        + urlencode(
+            {"viewName": openbis.RECORD_VIEWS[kind], "viewData": json.dumps(expected)}
+        )
+    )
+    repaired = openbis.repair_record_url(legacy)
+    assert frontend_view_data(repaired) == expected
+    # Saved Markdown links and the automatic record list both get repaired.
+    rendered = render_text(f"[Record]({legacy})")
+    assert html.escape(repaired, quote=True) in rendered
+
+
+def test_link_repair_preserves_valid_and_unrelated_urls():
+    base = "https://example.org/openbis/webapp/eln-lims/"
+    valid = (
+        base
+        + '?viewName=showViewSamplePageFromPermId&viewData={"permIdOrIdentifier":"A+B"}'
+    )
+    assert openbis.repair_record_url(valid) == valid
+    unrelated = "https://example.org/search?query=A+B"
+    assert openbis.repair_record_url(unrelated) == unrelated
+    malformed = base + "?viewName=showViewSamplePageFromPermId&viewData=not+JSON"
+    assert openbis.repair_record_url(malformed) == malformed
+    legacy = (
+        base
+        + "?"
+        + urlencode(
+            {
+                "viewName": "showViewSamplePageFromPermId",
+                "viewData": '{"permIdOrIdentifier": "A+B"}',
+            }
+        )
+        + "&hideMenu=true#section"
+    )
+    repaired = openbis.repair_record_url(legacy)
+    assert frontend_view_data(repaired) == {"permIdOrIdentifier": "A+B"}
+    assert urlsplit(repaired).netloc == "example.org"
+    assert repaired.endswith("&hideMenu=true#section")
 
 
 def test_recent_activity_reads_all_pages_before_ranking(monkeypatch):

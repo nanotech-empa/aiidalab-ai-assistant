@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from .tools import object_schema
 
@@ -23,6 +23,11 @@ KINDS = {
     "objects": "get_objects",
     "collections": "get_experiments",
     "datasets": "get_datasets",
+}
+RECORD_VIEWS = {
+    "objects": "showViewSamplePageFromPermId",
+    "collections": "showExperimentPageFromIdentifier",
+    "datasets": "showViewDataSetPageFromPermId",
 }
 ROUTES = {
     "create_sample": ("1_sample_preparation.ipynb", "Create new sample"),
@@ -166,11 +171,7 @@ def _evidence(client, **values):
 
 
 def _links(client, rows, kind):
-    view = {
-        "objects": "showViewSamplePageFromPermId",
-        "collections": "showExperimentPageFromIdentifier",
-        "datasets": "showViewDataSetPageFromPermId",
-    }[kind]
+    view = RECORD_VIEWS[kind]
     parts = urlsplit(client.url)
     path = parts.path.rstrip("/")
     if "/webapp/eln-lims" not in path:
@@ -187,9 +188,53 @@ def _links(client, rows, kind):
                 else {"permIdOrIdentifier": str(identifier)}
             )
             row["url"] = (
-                base + "?" + urlencode({"viewName": view, "viewData": json.dumps(data)})
+                base
+                + "?"
+                + urlencode(
+                    {
+                        "viewName": view,
+                        "viewData": json.dumps(data, separators=(",", ":")),
+                    },
+                    # ELN-LIMS uses decodeURIComponent, not form decoding: a
+                    # literal '+' for whitespace makes its JSON parse fail.
+                    quote_via=quote,
+                )
             )
     return rows
+
+
+def repair_record_url(url):
+    """Repair old form-encoded links at display time, preserving saved evidence.
+
+    Only repair known ELN-LIMS routes whose JSON fails the frontend's percent
+    decoding but succeeds with the old encoder's plus-to-space decoding. Valid
+    URLs (including literal plus signs), origins and other parameters stay put.
+    """
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.path.rstrip("/").endswith(
+        "/webapp/eln-lims"
+    ):
+        return url
+    fields = [field.partition("=") for field in parts.query.split("&")]
+    values = {key: value for key, _, value in fields}
+    if values.get("viewName") not in RECORD_VIEWS.values() or "viewData" not in values:
+        return url
+    raw = values["viewData"]
+    try:
+        json.loads(unquote(raw))
+        return url
+    except ValueError:
+        pass
+    try:
+        data = json.loads(unquote_plus(raw))
+    except ValueError:
+        return url
+    encoded = quote(json.dumps(data, separators=(",", ":")), safe="")
+    query = "&".join(
+        key + separator + (encoded if key == "viewData" else value)
+        for key, separator, value in fields
+    )
+    return urlunsplit(parts._replace(query=query))
 
 
 @_guard

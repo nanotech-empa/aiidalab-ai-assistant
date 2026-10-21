@@ -18,6 +18,7 @@ from .cscs import ENDPOINT as CSCS_ENDPOINT
 from .cscs import CSCSProvider, capabilities, model_note
 from .image_drop import ImageDrop
 from .images import data_url
+from .openbis import repair_record_url
 from .providers import APIProvider
 from .service import AssistantService
 from .sessions import SessionStore
@@ -30,6 +31,7 @@ def render_text(text):
         label, url = match.groups()
         if urlparse(html.unescape(url)).scheme not in {"", "http", "https"}:
             return label
+        url = html.escape(repair_record_url(html.unescape(url)), quote=True)
         return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
 
     return re.sub(r"\[([^\]]+)\]\(([^\s)]+)\)", link, escaped)
@@ -51,6 +53,7 @@ def openbis_record_links(event):
         url = row.get("url", "")
         if not isinstance(url, str) or urlparse(url).scheme != "https":
             continue
+        url = repair_record_url(url)
         identifier = row.get("permId") or row.get("identifier") or row.get("code", "")
         name = row.get("NAME") or row.get("$name") or row.get("name") or row.get("code")
         label = f"{name} · {identifier}" if name and name != identifier else identifier
