@@ -535,3 +535,59 @@ Gemma quality/reliability limitation that shared guidance alone cannot resolve.
 Diagnostic scripts and non-secret summaries are in `/tmp/cscs-gemma-fix`.
 The wire markers are documented in
 [Google's Gemma function-calling guide](https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4).
+
+## October 21: request visibility, shared connections and openBIS record links
+
+The user's apparently idle Kimi request completed three requests: app discovery,
+an ORCA handoff link, and a normal answer. It used 19,752 reported tokens. This
+was not a running geometry optimization: Home routed the saved conversation to
+ORCA. The screenshot captured the waiting period without a prominent activity
+indicator. The old per-panel credential policy then required re-entering the API
+key in the destination kernel.
+
+API connections now persist separately from conversation history in
+`connections/credentials.sqlite` within the assistant state directory. The file
+is created with mode 0600 in a 0700 directory. This is a private local store, not
+encryption at rest. Keys are scoped to the provider and exact API base address;
+switching addresses clears unsaved input. Using a new key saves it and clears the
+password widget. New pages and app handoffs reuse the stored connection without
+echoing its key into widget state. Forget connection removes it for future
+requests in every updated kernel. Existing requests may finish. Deleting chats
+preserves connections; the existing prohibition on credential fields in
+conversation settings remains in force.
+
+Activity now appears above the composer, with a spinner, elapsed time and CSCS
+request number. Following the latest messages scrolls new content into view;
+reading older messages preserves the scroll position and reveals a Latest
+messages button. Stop acknowledges the request while the current operation
+returns. Timers and DOM observers are disposed with the widget.
+
+openBIS tools already returned record URLs, but a model omitted them from its
+prose. The panel now renders those returned HTTPS links beneath the answer (or
+while awaiting it), labelled with the record name and permID. Shared guidance
+also requires record links. This uses the existing URL builder, with no change to
+openBIS query or write behavior; old conversations gain links when rerendered.
+
+Validation:
+
+- All 88 assistant tests pass. New coverage checks independent-process key
+  retrieval, file permissions, exact provider/endpoint boundaries, cross-panel
+  forgetting, absence of keys in conversation storage, and visible openBIS links
+  when the model omits them. Focused Ruff and whitespace checks pass.
+- Chromium opens real Home and ORCA app pages using disposable conversation and
+  credential stores plus a local API simulator. It verifies saving/clearing the
+  password input, cross-kernel Continue and a request in ORCA without re-entry,
+  forgetting in ORCA invalidating Home, and no calculation submission.
+- A delayed provider response verifies the visible spinner and elapsed counter,
+  disabled Send, preserved reading position, Latest messages button, and scrolling
+  to the completed reply. The idle indicator is intentionally hidden. The initial
+  test locators were corrected for that behavior and the Refresh models icon.
+- The existing idle user Home and ORCA panels were upgraded in place. Their
+  current CSCS key was saved privately without being printed or sent in a new
+  request. Both now report Connection · saved and show returned openBIS record
+  links; their model, conversation, draft input and scientific forms were retained.
+  No Jupyter restart or dependency changes were needed.
+
+Browser scripts, synthetic test state and screenshots are under
+`/tmp/cscs-request-stall`. These checks validate the UI and credential lifecycle;
+they do not add a claim of live geometry optimization or simulation submission.

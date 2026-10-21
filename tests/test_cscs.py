@@ -378,7 +378,13 @@ def test_leaked_call_is_corrected_without_executing_text(wire_text, monkeypatch)
     assert result["text"] == "ORCA is available."
     assert result["usage"]["total_tokens"] == 390
     assert result["usage"]["requests"] == 3
-    assert stages == ["Requesting a corrected tool call", "list_apps"]
+    assert stages == [
+        "Waiting for CSCS (request 1)",
+        "Requesting a corrected tool call",
+        "Waiting for CSCS (request 2)",
+        "list_apps",
+        "Waiting for CSCS (request 3)",
+    ]
 
 
 def test_failed_protocol_repair_is_bounded_and_preserves_usage(monkeypatch):

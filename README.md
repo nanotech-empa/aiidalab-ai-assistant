@@ -27,6 +27,8 @@ integrations; other apps use the same panel with their own form adapters.
 - Find calculations by label, description or state; inspect reports and status
   with verdi; discover installed apps from their declared capabilities.
 - Inspect the configured openBIS schema, records and recent recorded activity.
+  Returned record URLs are shown as **Open in openBIS** links even if the model
+  omits links from its answer.
   Read the [workflow how-to](aiidalab_ai_assistant/knowledge/openbis-workflows.md)
   and open the existing sample, experiment and simulation GUIs for changes.
   These routes do not yet prefill fields or execute imports/uploads.
@@ -103,8 +105,14 @@ counts, not price estimates; CSCS currently does not distinguish cached and
 uncached input pricing. Older conversations/providers without saved counters
 are excluded from recorded totals.
 
-The key remains in the current panel and is cleared when changing provider.
-Enter it again after opening a new page/kernel, including a handoff to ORCA.
+Using a key saves the connection privately for this AiiDAlab instance. Home and
+ORCA reuse it automatically, including after reload. Keys are scoped to the exact
+provider and API base address, stored outside chat history in a separate local
+credential database (file mode 0600, directory 0700). The password input is cleared
+after saving; **Connection · saved** indicates availability, not a new server
+authentication check. **Forget connection** removes that saved key for future
+requests in all apps; an already-running request may finish. Deleting chats does
+not delete connections.
 Local Git guidance is read from the checkout automatically on every turn, without
 executing skill scripts or pulling Git. Expand **Git guidance used** below an
 answer to see its source filenames and content hashes.
@@ -133,10 +141,18 @@ from its catalog, and uses adaptive thinking with an explicit effort.
 Provider default leaves reasoning parameters unset. Refresh models reloads the
 catalog.
 
-API keys stay in the current panel and are not written to the conversation
-database. Switching to a different provider/endpoint conversation clears the key.
-API users must enter a key again in a new kernel. Codex manages its own login.
+API keys are saved in `connections/credentials.sqlite` under the assistant state
+directory, separate from the conversation database. File permissions protect the
+store; it is not encrypted at rest. Switching providers or API addresses clears
+unsaved input and only reuses a saved key matching that exact connection. Other
+kernels read the store again for each request, so forgetting a connection applies
+across pages. Codex manages its own login.
 ChatGPT login and API keys are separate connection options.
+
+Request activity appears immediately below the conversation, above the composer,
+with a spinner and elapsed time. CSCS also shows the current request number.
+Replies follow into view while reading the latest messages. If you scroll back,
+the chat preserves that position and offers **Latest messages** instead.
 
 ## Install and embed
 

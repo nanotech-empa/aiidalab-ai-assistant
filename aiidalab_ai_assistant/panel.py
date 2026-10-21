@@ -5,12 +5,15 @@ import html
 import json
 import re
 import threading
+import time
 from concurrent.futures import Future
 from urllib.parse import parse_qs, urlparse
 
 import ipywidgets as ipw
 
+from .activity import ChatActivity
 from .codex_client import CodexAppServer
+from .connections import ConnectionStore
 from .cscs import ENDPOINT as CSCS_ENDPOINT
 from .cscs import CSCSProvider, capabilities, model_note
 from .image_drop import ImageDrop
@@ -30,6 +33,33 @@ def render_text(text):
         return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
 
     return re.sub(r"\[([^\]]+)\]\(([^\s)]+)\)", link, escaped)
+
+
+def openbis_record_links(event):
+    """Expose returned record URLs even when a model omits them from its prose."""
+    if event["metadata"].get("tool") not in {
+        "openbis_search",
+        "openbis_recent_activity",
+    }:
+        return []
+    try:
+        result = json.loads(event["content"])
+    except (TypeError, ValueError):
+        return []
+    links = []
+    for row in result.get("items", []) if isinstance(result, dict) else []:
+        url = row.get("url", "")
+        if not isinstance(url, str) or urlparse(url).scheme != "https":
+            continue
+        identifier = row.get("permId") or row.get("identifier") or row.get("code", "")
+        name = row.get("NAME") or row.get("$name") or row.get("name") or row.get("code")
+        label = f"{name} · {identifier}" if name and name != identifier else identifier
+        links.append(
+            f'<li><a href="{html.escape(url, quote=True)}" target="_blank" '
+            f'rel="noopener noreferrer">'
+            f"{html.escape(str(label or 'Open record'))}</a></li>"
+        )
+    return links
 
 
 class AssistantPanel(ipw.VBox):
@@ -93,14 +123,23 @@ class AssistantPanel(ipw.VBox):
             layout=ipw.Layout(width="95%"),
         )
         self.api_key = ipw.Password(
-            description="API key", placeholder="Held only in this panel"
+            description="API key", placeholder="Enter a key to save this connection"
         )
+        self.forget_connection = ipw.Button(description="Forget connection")
+        self.connection_note = ipw.HTML()
         self.sign_in = ipw.Button(description="Sign in with ChatGPT")
         self.account_status = ipw.HTML()
         self.connection = ipw.Accordion(
             children=[
                 ipw.VBox(
-                    [self.sign_in, self.account_status, self.endpoint, self.api_key]
+                    [
+                        self.sign_in,
+                        self.account_status,
+                        self.endpoint,
+                        self.api_key,
+                        self.connection_note,
+                        self.forget_connection,
+                    ]
                 )
             ],
             titles=("Connection",),
@@ -129,10 +168,11 @@ class AssistantPanel(ipw.VBox):
         )
         self.send = ipw.Button(description="Send", button_style="primary")
         self.stop = ipw.Button(description="Stop", disabled=True)
-        self.status = ipw.HTML()
+        self.status = ChatActivity()
         self.transcript = ipw.HTML(
             layout=ipw.Layout(max_height="420px", overflow="auto")
         )
+        self.transcript.add_class("assistant-transcript")
         self.image_drop = ImageDrop()
         self.actions = ipw.VBox()
         self.correction_button = ipw.Button(
@@ -160,10 +200,10 @@ class AssistantPanel(ipw.VBox):
                 ),
                 self.usage,
                 self.transcript,
+                self.status,
                 self.image_drop,
                 self.question,
                 ipw.HBox([self.send, self.stop]),
-                self.status,
                 self.actions,
                 self.correction_button,
                 self.correction_output,
@@ -175,7 +215,7 @@ class AssistantPanel(ipw.VBox):
         self._render()
         self._loading = False
         self.send.on_click(self._send_question)
-        self.stop.on_click(lambda _: self.service.cancel.set())
+        self.stop.on_click(self._stop_request)
         self.refresh.on_click(lambda _: self._select(self.sessions.value))
         self.new.on_click(self._new_chat)
         self.delete_this.on_click(lambda _: self._request_delete(all_chats=False))
@@ -185,6 +225,8 @@ class AssistantPanel(ipw.VBox):
         self.model.observe(self._model_changed, names="value")
         self.effort.observe(self._save_settings, names="value")
         self.endpoint.observe(self._save_settings, names="value")
+        self.endpoint.observe(self._endpoint_changed, names="value")
+        self.forget_connection.on_click(self._forget_connection)
         self.refresh_models.on_click(lambda _: self._background(self._fetch_models))
         self.sign_in.on_click(self._start_login)
         self.correction_button.on_click(self._correction)
@@ -239,9 +281,38 @@ class AssistantPanel(ipw.VBox):
             if self._codex is None:
                 self._codex = CodexAppServer()
             return self._codex
-        if self.provider.value == "cscs":
-            return CSCSProvider(self.api_key.value, self.endpoint.value)
-        return APIProvider(self.provider.value, self.api_key.value, self.endpoint.value)
+        provider, endpoint, key = self._dispatch(self._connection_key)
+        if provider == "cscs":
+            return CSCSProvider(key, endpoint)
+        return APIProvider(provider, key, endpoint)
+
+    def _connection_key(self):
+        provider, endpoint = self.provider.value, self.endpoint.value
+        connections = ConnectionStore(self.store.directory)
+        key = self.api_key.value.strip()
+        if key:
+            connections.save(provider, endpoint, key)
+            self.api_key.value = ""
+        else:
+            # Read each time: forgetting in another app also affects this panel.
+            key = connections.get(provider, endpoint)
+        self._update_connection()
+        return provider, endpoint, key
+
+    def _endpoint_changed(self, _):
+        if not self._loading:
+            self.api_key.value = ""
+            self._update_connection()
+
+    def _forget_connection(self, _=None):
+        if self._busy or self.provider.value == "codex":
+            return
+        ConnectionStore(self.store.directory).forget(
+            self.provider.value, self.endpoint.value
+        )
+        self.api_key.value = ""
+        self._update_connection()
+        self.status.value = "Connection forgotten for all apps in this instance."
 
     def _default_endpoint(self):
         return {
@@ -285,16 +356,46 @@ class AssistantPanel(ipw.VBox):
 
     def _update_connection(self):
         codex = self.provider.value == "codex"
+        saved = False
+        if not codex:
+            try:
+                saved = bool(
+                    ConnectionStore(self.store.directory).get(
+                        self.provider.value, self.endpoint.value
+                    )
+                )
+            except ValueError:
+                pass  # The user may be editing an incomplete API URL.
         self.endpoint.layout.display = "none" if codex else ""
         self.api_key.layout.display = "none" if codex else ""
         self.sign_in.layout.display = "" if codex else "none"
         self.account_status.layout.display = "" if codex else "none"
+        self.forget_connection.layout.display = "none" if codex else ""
+        self.forget_connection.disabled = self._busy
+        self.connection_note.layout.display = "none" if codex else ""
+        self.api_key.placeholder = (
+            "Saved key available; enter one to replace it"
+            if saved
+            else "Enter a key to save this connection"
+        )
+        self.connection_note.value = (
+            "<small>Key saved locally for this provider and API address. "
+            "Home and other apps reuse it.</small>"
+            if saved
+            else "<small>Using a key saves it privately in this AiiDAlab instance "
+            "for reuse across apps. It is kept outside chat history.</small>"
+        )
         self.sign_in.disabled = self._busy or self._authenticating or self._connected
         self.sign_in.description = (
             "ChatGPT connected" if self._connected else "Sign in with ChatGPT"
         )
         self.connection.set_title(
-            0, "Connection · signed in" if codex and self._connected else "Connection"
+            0,
+            "Connection · signed in"
+            if codex and self._connected
+            else "Connection · saved"
+            if saved
+            else "Connection",
         )
 
     def _save_settings(self, _=None):
@@ -511,6 +612,7 @@ class AssistantPanel(ipw.VBox):
             self.correction_output.children = []
             self.delete_confirmation.children = []
             self._render()
+            self.status.follow += 1
         finally:
             self._loading = False
         if self._catalog:
@@ -584,9 +686,21 @@ class AssistantPanel(ipw.VBox):
 
     def _render(self):
         chunks = []
+        record_links = []
+
+        def show_record_links():
+            if record_links:
+                chunks.append(
+                    '<div class="assistant-record-links"><b>Open in openBIS</b><ul>'
+                    + "".join(dict.fromkeys(record_links))
+                    + "</ul></div>"
+                )
+                record_links.clear()
+
         history = self.store.history(self.service.session_id)
         for event in history:
             if event["role"] == "tool":
+                record_links.extend(openbis_record_links(event))
                 chunks.append(
                     "<details><summary>"
                     + html.escape(event["metadata"].get("tool", "Action"))
@@ -595,6 +709,8 @@ class AssistantPanel(ipw.VBox):
                     + "</pre></details>"
                 )
             else:
+                if event["role"] == "user":
+                    show_record_links()
                 meta = event["metadata"]
                 label = event["role"].capitalize()
                 if meta.get("model"):
@@ -607,6 +723,8 @@ class AssistantPanel(ipw.VBox):
                     f'<div style="white-space:pre-wrap">'
                     f"{render_text(event['content'])}</div>"
                 )
+                if event["role"] in {"assistant", "error"}:
+                    show_record_links()
                 if meta.get("usage"):
                     chunks.append(
                         "<p><small>"
@@ -632,6 +750,7 @@ class AssistantPanel(ipw.VBox):
                         'style="max-width:260px;max-height:200px;object-fit:contain"></a>'
                         f"<figcaption>{name}</figcaption></figure>"
                     )
+        show_record_links()
         self.transcript.value = "".join(chunks)
         # Conversation totals include older events beyond the rendered context.
         recorded = [
@@ -659,6 +778,10 @@ class AssistantPanel(ipw.VBox):
 
     def _set_busy(self, busy):
         self._busy = busy
+        if busy:
+            self.status.started_at = time.time()
+            self.status.follow += 1
+        self.status.busy = busy
         for widget in [
             self.send,
             self.new,
@@ -679,6 +802,12 @@ class AssistantPanel(ipw.VBox):
             widget.disabled = busy
         self.stop.disabled = not busy
         self._update_connection()
+
+    def _stop_request(self, _=None):
+        self.service.cancel.set()
+        self.status.value = (
+            "Stop requested. Waiting for the current operation to finish."
+        )
 
     def _send_question(self, _):
         question = self.question.value.strip()
@@ -881,4 +1010,6 @@ class AssistantPanel(ipw.VBox):
             self._codex.close()
         if hasattr(self, "image_drop"):
             self.image_drop.close()
+        if hasattr(self, "status"):
+            self.status.close()
         super().close()

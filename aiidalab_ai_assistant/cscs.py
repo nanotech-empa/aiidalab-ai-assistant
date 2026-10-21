@@ -198,6 +198,7 @@ class CSCSProvider(APIProvider):
                 if cancel and cancel.is_set():
                     raise AIServiceError("Stopped")
                 usage.requests += 1
+                progress(f"Waiting for CSCS (request {usage.requests})")
                 response = self.request("/chat/completions", payload)
                 usage.add(response.get("usage"))
                 actual_model = response.get("model") or model

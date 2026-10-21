@@ -59,6 +59,8 @@ user choices and delegated scope when preparing the calculation.
 
 For openBIS work, read openbis_guide and inspect the live schema/records. Git
 documents describe workflows; they do not establish the current server contents.
+When reporting matching records, include their permIDs and clickable Markdown
+links using the exact URLs returned by the tools. Do not invent record URLs.
 For creation, export, upload or import, use openbis_open_gui to route the user to
 the existing app. Explain the selected records and destination. Do not claim a
 link opened the browser or filled fields; report the tool's actual capabilities.

@@ -6,7 +6,32 @@ import pandas as pd
 import pytest
 
 from aiidalab_ai_assistant import openbis
+from aiidalab_ai_assistant.panel import AssistantPanel
+from aiidalab_ai_assistant.sessions import SessionStore
 from aiidalab_ai_assistant.tools import ToolRegistry
+
+
+def test_record_links_visible_even_if_assistant_omits_them(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    store.append(sid, "user", "Find benzene")
+    rows = openbis._links(
+        SimpleNamespace(url="https://example.org/openbis"),
+        [{"permId": "record-1", "NAME": "Benzene <example>"}],
+        "objects",
+    )
+    rows.append({"permId": "bad", "url": "javascript:alert(1)"})
+    store.append(sid, "tool", json.dumps({"items": rows}), tool="openbis_search")
+    store.append(sid, "assistant", "I found benzene.")
+    panel._render()
+    after_answer = panel.transcript.value.split("I found benzene.")[1]
+    assert 'class="assistant-record-links"' in after_answer
+    assert "Benzene &lt;example&gt; · record-1" in after_answer
+    assert 'href="https://example.org/openbis/webapp/eln-lims/' in after_answer
+    assert 'href="javascript:' not in panel.transcript.value
+    assert 'target="_blank" rel="noopener noreferrer"' in after_answer
+    panel.close()
 
 
 @pytest.fixture(autouse=True)
