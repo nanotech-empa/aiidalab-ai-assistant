@@ -2,8 +2,8 @@
 
 Capability hints follow https://docs.cscs.ch/services/inference/api/ (2026-10-21).
 Availability always comes from the authenticated catalog, not these hints.
-Gemma's thinking switch uses vLLM's documented chat_template_kwargs; its
-acceptance by a particular CSCS deployment must be checked with a real key.
+Gemma's thinking switch uses vLLM's documented chat_template_kwargs, verified
+against the CSCS deployment on 2026-10-21.
 """
 
 import json
@@ -14,6 +14,27 @@ from .providers import APIProvider
 ENDPOINT = "https://api.inference.cscs.ch/v1"
 GEMMA = "google/gemma-4-31B-it"
 KIMI = "moonshotai/Kimi-K2.7-Code"
+TOOL_PROTOCOL_REPAIR = (
+    "Application protocol error: your previous reply printed a tool call as "
+    "answer text. No tool from that reply was executed. Use the supplied "
+    "structured function-calling interface for the intended call, then continue "
+    "from its result. Do not print function calls or protocol markers in your "
+    "answer. If no tool is needed, answer the user's question in ordinary language."
+)
+
+
+def unparsed_tool_call(text):
+    """Recognize leaked wire markers, without interpreting text as executable code.
+
+    CSCS/Gemma has returned ``list_apps{}<tool_call|>`` with no tool_calls.
+    Request a properly structured response instead of implementing a second
+    tool language or executing a guessed/partially parsed call.
+    """
+    return isinstance(text, str) and any(
+        marker in text for marker in ("<|tool_call>", "<tool_call|>")
+    )
+
+
 VISION = {
     GEMMA: True,
     KIMI: True,
@@ -46,9 +67,7 @@ def model_note(model):
     if not caps["tools"]:
         notes.append("Chat only: CSCS disables tools for this thinking variant.")
     if caps["efforts"]:
-        notes.append(
-            "Thinking on/off is requested explicitly; CSCS support needs a live check."
-        )
+        notes.append("Thinking on/off supported; tool-call reliability can vary.")
     else:
         notes.append("Thinking uses this model's server default.")
     return " ".join(notes)
@@ -173,6 +192,7 @@ class CSCSProvider(APIProvider):
         if effort != "default":
             payload["chat_template_kwargs"] = {"enable_thinking": effort == "enabled"}
         usage = Usage()
+        repaired = False
         try:
             for _ in range(24):
                 if cancel and cancel.is_set():
@@ -197,6 +217,22 @@ class CSCSProvider(APIProvider):
                     )
                 message = choice.get("message") or {}
                 calls = message.get("tool_calls") or []
+                if not calls and unparsed_tool_call(message.get("content")):
+                    if not tools or repaired:
+                        raise AIServiceError(
+                            "CSCS returned a tool call as text instead of an "
+                            "executable request. No tool from that reply ran. "
+                            "Try a new message or choose another model."
+                        )
+                    repaired = True
+                    progress("Requesting a corrected tool call")
+                    payload["messages"].extend(
+                        [
+                            {"role": "assistant", "content": message["content"]},
+                            {"role": "user", "content": TOOL_PROTOCOL_REPAIR},
+                        ]
+                    )
+                    continue
                 if not calls:
                     text = message.get("content")
                     if not isinstance(text, str) or not text.strip():

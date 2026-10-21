@@ -485,3 +485,53 @@ Validation scripts, logs and screenshots are under
 the key in Connection and press Refresh models when it becomes available.
 References: [CSCS API](https://docs.cscs.ch/services/inference/api/) and
 [vLLM protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
+
+## October 21: live CSCS checks and malformed Gemma tool replies
+
+The first user image request returned `list_apps{}<tool_call|>` as ordinary
+assistant content, with no tool event. The prior adapter incorrectly displayed
+this as a completed answer. The shared Git instructions now explicitly require
+structured tool calls, followed by an ordinary-language explanation of evidence,
+completed changes and remaining work. This contract is identical for all providers.
+
+The CSCS adapter detects leaked Gemma wire markers and requests a corrected
+structured response once per turn. It does not parse answer text into executable
+calls. Model, thinking, images, guidance and available tools stay the same; native
+calls still pass through schema validation and the action-review registry. A
+second malformed reply produces an explicit error. Wrong-model and truncated
+responses fail before recovery. Correction usage is included in the totals.
+
+Validation in the existing environment:
+
+- All 84 assistant tests pass. Added regression cases cover the exact observed
+  reply, the full Gemma marker form, bounded recovery, unchanged thinking/model,
+  usage, preserved action review, cancellation, and rejection of incomplete or
+  wrong-model responses before retry. Focused Ruff and whitespace checks pass.
+- Live CSCS Gemma text-tool probes accept default, on and off thinking; synthetic
+  benzene image/tool probes accept default and on. These small probes return
+  normal structured `list_apps` calls. No credential was printed or saved.
+- Replaying the observed malformed answer followed by the correction instruction
+  causes live Gemma to issue a valid call, consume the diagnostic registry's
+  synthetic result, and answer normally: two requests, 2,435 reported tokens.
+- Full-context Gemma checks remain unreliable. With the shared Git instructions,
+  complete Home tool definitions and a synthetic benzene drawing, independent
+  bounded probes produced malformed/irrelevant calls, repetitive or unrelated
+  text, and output-limit failures. On/off thinking and deterministic sampling
+  did not establish a reliable full workflow. No arbitrary text was executed.
+- In the same read-only full-context image scenario, live Kimi K2.7-Code calls
+  the real `list_apps` handler and recommends installed ORCA for benzene with
+  SMILES `c1ccccc1`. It completes in two requests using 12,793 reported tokens.
+  Only app discovery was allowed in this diagnostic registry; other handlers
+  were blocked. No form changes or submissions ran. This is a narrow validation,
+  not evidence of general scientific accuracy or successful geometry setup.
+- The tested provider and shared prompt were loaded into the existing idle Home
+  panel, preserving its key, selected Gemma model, thinking setting, draft and
+  conversation. Fresh Home/ORCA pages import the same editable package. No
+  Jupyter restart, package change, database search or calculation action occurred.
+
+The live checks supersede the earlier statement that no CSCS key was available.
+They establish the API connection and basic tool protocol, while exposing a
+Gemma quality/reliability limitation that shared guidance alone cannot resolve.
+Diagnostic scripts and non-secret summaries are in `/tmp/cscs-gemma-fix`.
+The wire markers are documented in
+[Google's Gemma function-calling guide](https://ai.google.dev/gemma/docs/capabilities/text/function-calling-gemma4).

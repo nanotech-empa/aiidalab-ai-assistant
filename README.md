@@ -42,6 +42,17 @@ integrations; other apps use the same panel with their own form adapters.
   form uses the selected model/effort, previews a diff, and opens a draft PR only
   when clicked.
 
+## Shared assistant behavior
+
+All providers receive the same versioned [interaction instructions](aiidalab_ai_assistant/prompts.py),
+app state, tool schemas and relevant Git guidance. Tools are invoked through the
+provider's structured API. The final answer explains what was found or changed,
+gives evidence or an app link, and distinguishes completed work, drafts and
+actions awaiting review. Printing a function name is not an executed operation.
+Provider adapters handle the wire protocol; domain guides do not need a different
+command language for each model. A common contract cannot guarantee equal model
+quality, so live tool results and app validation remain authoritative.
+
 ## CSCS Inference
 
 Select **CSCS Inference**, expand **Connection**, enter the key in the password
@@ -58,15 +69,30 @@ the other providers. The existing tool registry still validates arguments and
 requires review for submission/process controls. The adapter never switches to
 another model/provider or silently removes an image.
 
-Capabilities are documented hints checked on October 21, 2026, not results of
-authenticated testing. Gemma exposes **Provider default**, **Thinking on** and
-**Thinking off**, using vLLM's `chat_template_kwargs.enable_thinking`. Acceptance
-by the CSCS deployment remains to be tested with a real key. Other models use
+Capabilities are documented hints checked on October 21, 2026. Gemma exposes
+**Provider default**, **Thinking on** and **Thinking off**, using vLLM's
+`chat_template_kwargs.enable_thinking`; all three were accepted in authenticated
+CSCS probes on that date. Simple image/tool calls work, but full-context molecular
+requests also produced malformed calls, unrelated content and truncated output.
+This is not a guarantee of scientific or agent reliability. Other models use
 their server default until a supported control is established. Apertus thinking
 variants are marked **Chat only** and receive context but no tools, following
 CSCS's documented restriction. Known text-only models reject image conversations
 locally; choose an image-capable model to continue them. Unknown models can be
 tried explicitly and server errors are shown without automatic fallback.
+
+In a live read-only comparison, Kimi K2.7-Code used the same full guidance and
+tool catalog, identified the synthetic benzene drawing correctly, called
+`list_apps`, and recommended the installed ORCA app. This validates that narrow
+inspection/recommendation workflow, not calculation setup or broader accuracy.
+
+If a reply leaks Gemma tool-call markers into plain text, the adapter requests a
+corrected structured response once per turn, with the same model, thinking setting,
+images, context and tools. Text is never interpreted as executable code. The
+corrected call goes through normal schema validation and action review. A second
+malformed reply produces an explicit error, retaining known token usage. Truncated
+and wrong-model responses fail before repair or execution. Correction requests
+are included in the usage totals.
 
 Each answer displays the provider-reported input, output and total token usage,
 summed across its tool requests, plus recorded conversation usage in tokens and
@@ -85,9 +111,8 @@ answer to see its source filenames and content hashes.
 
 References: [CSCS API and capabilities](https://docs.cscs.ch/services/inference/api/),
 [vLLM request protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
-Local protocol/browser tests are recorded in
-[integration validation](docs/integration-validation.md); live CSCS inference
-and model quality still require an account key.
+Local protocol/browser tests and the limits of authenticated CSCS checks are
+recorded in [integration validation](docs/integration-validation.md).
 
 ## Providers and thinking
 

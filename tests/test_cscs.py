@@ -339,3 +339,127 @@ def test_transport_failure_keeps_reported_usage_without_exposing_key(monkeypatch
     assert "synthetic-secret" not in str(caught.value)
     assert caught.value.usage["total_tokens"] == 130
     assert not caught.value.usage["complete"] and caught.value.usage["requests"] == 2
+
+
+@pytest.mark.parametrize(
+    "wire_text", ["list_apps{}<tool_call|>", "<|tool_call>call:list_apps{}<tool_call|>"]
+)
+def test_leaked_call_is_corrected_without_executing_text(wire_text, monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    registry = ToolRegistry()
+    ran, requests, stages = [], [], []
+    registry.add(
+        "list_apps", "List apps", object_schema(), lambda: ran.append(True) or ["ORCA"]
+    )
+
+    def request(path, payload):
+        requests.append(copy.deepcopy(payload))
+        assert payload["model"] == GEMMA
+        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+        assert payload["messages"][0]["content"] == "Same shared guidance"
+        if len(requests) == 1:
+            return completion(wire_text)
+        if len(requests) == 2:
+            assert not ran
+            assert payload["messages"][-2]["content"] == wire_text
+            assert (
+                "No tool from that reply was executed"
+                in payload["messages"][-1]["content"]
+            )
+            return completion(None, calls=[call("list_apps")])
+        assert ran == [True]
+        assert payload["messages"][-1]["content"] == '["ORCA"]'
+        return completion("ORCA is available.")
+
+    monkeypatch.setattr(provider, "request", request)
+    result = provider.answer(
+        "Same shared guidance", [], registry, GEMMA, "disabled", stages.append
+    )
+    assert result["text"] == "ORCA is available."
+    assert result["usage"]["total_tokens"] == 390
+    assert result["usage"]["requests"] == 3
+    assert stages == ["Requesting a corrected tool call", "list_apps"]
+
+
+def test_failed_protocol_repair_is_bounded_and_preserves_usage(monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    registry = ToolRegistry()
+    registry.add(
+        "list_apps", "List apps", object_schema(), lambda: pytest.fail("Raw text")
+    )
+    requests = []
+
+    def request(*args):
+        requests.append(True)
+        return completion("list_apps{}<tool_call|>")
+
+    monkeypatch.setattr(provider, "request", request)
+    with pytest.raises(AIServiceError, match="No tool from that reply ran") as caught:
+        provider.answer("Shared instructions", [], registry, GEMMA)
+    assert len(requests) == 2
+    assert caught.value.usage["total_tokens"] == 260
+    assert caught.value.usage["complete"]
+
+
+def test_corrected_tool_calls_still_require_action_review(monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    registry = ToolRegistry()
+    registry.add(
+        "submit",
+        "Submit",
+        object_schema(),
+        lambda: pytest.fail("Not reviewed"),
+        action=True,
+    )
+    responses = iter(
+        [
+            completion("submit{}<tool_call|>"),
+            completion(None, calls=[call("submit")]),
+            completion("The submission is ready for your review."),
+        ]
+    )
+    monkeypatch.setattr(provider, "request", lambda *args: next(responses))
+    result = provider.answer("Test", [], registry, GEMMA)
+    assert "review" in result["text"]
+    assert len(registry.pending) == 1
+
+
+@pytest.mark.parametrize("finish,model", [("length", GEMMA), ("stop", KIMI)])
+def test_invalid_response_cannot_enter_protocol_repair(finish, model, monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    registry = ToolRegistry()
+    registry.add("probe", "Read", object_schema(), lambda: pytest.fail("Invalid"))
+    requests = []
+
+    def request(*args):
+        requests.append(True)
+        return completion("probe{}<tool_call|>", finish=finish, model=model)
+
+    monkeypatch.setattr(provider, "request", request)
+    with pytest.raises(AIServiceError):
+        provider.answer("Test", [], registry, GEMMA)
+    assert len(requests) == 1
+
+
+def test_plain_tool_explanation_is_not_executed_or_retried(monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    text = "The list_apps tool lists installed applications; I have not called it."
+    monkeypatch.setattr(provider, "request", lambda *args: completion(text))
+    result = provider.answer("Explain list_apps", [], ToolRegistry(), GEMMA)
+    assert result["text"] == text and result["usage"]["requests"] == 1
+
+
+def test_protocol_repair_cancel_keeps_known_usage(monkeypatch):
+    provider = CSCSProvider("synthetic-key")
+    registry = ToolRegistry()
+    registry.add("probe", "Read", object_schema(), lambda: pytest.fail("Cancelled"))
+    cancel = threading.Event()
+
+    def request(*args):
+        cancel.set()
+        return completion("probe{}<tool_call|>")
+
+    monkeypatch.setattr(provider, "request", request)
+    with pytest.raises(AIServiceError, match="Stopped") as caught:
+        provider.answer("Test", [], registry, GEMMA, cancel=cancel)
+    assert caught.value.usage["requests"] == 1
