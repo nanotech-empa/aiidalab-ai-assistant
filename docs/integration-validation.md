@@ -631,3 +631,46 @@ Validation:
 
 Sanitized record evidence and the browser-route reproduction are under
 `/tmp/openbis-record-link-fix`.
+
+## October 21: distinguish ideal concepts from physical materials
+
+The user clarified that simulation input must resolve the ideal molecular or
+crystal concept, while experimental questions may concern a physical substance
+or crystal linked to that concept. The live schema confirms `MOLECULE` metadata
+`type=material_concept`, `CRYSTAL_CONCEPT` metadata `type=slab_concept`, and the
+separate `SUBSTANCE` and `CRYSTAL` types. The installed schema documentation
+defines molecular parents for substances and a crystal-concept parent for a
+physical crystal. Actual record links still need inspection.
+
+The two Benzene entries from the earlier screenshot are `MOLECULE` records in
+`/LAB205_MATERIALS/RAW_MATERIALS/CHEMICAL_COLLECTION`, with physical `SUBSTANCE`
+children. Read-only lookup verified both directions:
+
+- `SUBS3651` → `MOLE3385` (`20260806121537037-7546`).
+- `SUBS3563` → `MOLE3297` (`20260806121537037-7458`).
+
+Their returned properties contain no SMILES, and dataset queries returned zero
+linked datasets. This does not establish the absence of all possible legacy
+attachments. A name search for `*benzene*` in the app's precursor and product
+concept collections returned no matches at inspection time; that limited query
+is not evidence that no benzene representation exists elsewhere.
+
+The shared prompt and packaged Git how-to now explain concept → physical material
+and concept → atomistic model roles. Simulation queries should resolve the
+concept and available representation before using a geometry; experimental
+answers should include the relevant physical material and its actual concept
+parent(s). Missing/ambiguous links and representations must be reported rather
+than inferred from names or formulas. The instructions apply alongside explicit
+user requests to skip database searches. Record links display the returned type.
+
+The search tool now accepts full object identifiers as well as permIDs. This is
+needed because pyBIS returns `parents`/`children` as full identifiers, while the
+old tool always treated its `identifier` argument as a permID. No relationship
+or scientific data is changed.
+
+Validation: 37 focused openBIS, assistant and context tests pass, including
+physical-to-concept lookup and typed link rendering; focused Ruff and whitespace
+checks pass. The exact live parent lookups above succeed with the updated tool.
+Both idle user panels received the shared instructions and refreshed openBIS
+tool definitions while preserving conversation history, settings and drafts.
+No model requests, scientific submissions, openBIS writes or restarts ran.

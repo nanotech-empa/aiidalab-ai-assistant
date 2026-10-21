@@ -326,7 +326,14 @@ def _search(
             raise ValueError("Collections cannot be filtered by collection.")
         arguments["collection"] = collection
     if identifier:
-        arguments["permId"] = identifier
+        # pyBIS returns parents/children as full object identifiers. Let the
+        # assistant follow those links without mistaking them for permIDs.
+        key = (
+            "identifier"
+            if kind == "objects" and identifier.startswith("/")
+            else "permId"
+        )
+        arguments[key] = identifier
     if related_to:
         if kind == "objects":
             arguments["withParents"] = related_to
@@ -490,8 +497,10 @@ def register_openbis(registry):
     registry.add(
         "openbis_search",
         "Search live openBIS records. Inspect schema first; where maps property "
-        "codes to values (use *text* for contains). An identifier is a permID. "
-        "related_to finds children of an object or its datasets. Follow pagination.",
+        "codes to values (use *text* for contains). identifier accepts a permID "
+        "or a full object identifier from parents/children. Follow parents to "
+        "resolve a substance/crystal's ideal concept. related_to finds children "
+        "of an object or its datasets. Follow pagination.",
         object_schema(
             {
                 "kind": kind,

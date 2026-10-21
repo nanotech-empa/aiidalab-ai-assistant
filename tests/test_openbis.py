@@ -28,7 +28,7 @@ def test_record_links_visible_even_if_assistant_omits_them(tmp_path, legacy):
     store.append(sid, "user", "Find benzene")
     rows = openbis._links(
         SimpleNamespace(url="https://example.org/openbis"),
-        [{"permId": "record-1", "NAME": "Benzene <example>"}],
+        [{"permId": "record-1", "NAME": "Benzene <example>", "type": "MOLECULE"}],
         "objects",
     )
     if legacy:
@@ -51,7 +51,7 @@ def test_record_links_visible_even_if_assistant_omits_them(tmp_path, legacy):
     panel._render()
     after_answer = panel.transcript.value.split("I found benzene.")[1]
     assert 'class="assistant-record-links"' in after_answer
-    assert "Benzene &lt;example&gt; · record-1" in after_answer
+    assert "Benzene &lt;example&gt; · record-1 · MOLECULE" in after_answer
     assert 'href="https://example.org/openbis/webapp/eln-lims/' in after_answer
     assert 'href="javascript:' not in panel.transcript.value
     assert 'target="_blank" rel="noopener noreferrer"' in after_answer
@@ -175,6 +175,37 @@ def test_server_filters_pagination_plain_data_and_redaction(monkeypatch):
     assert frontend_view_data(result["items"][0]["url"]) == {
         "permIdOrIdentifier": "record-1",
     }
+
+
+def test_follow_substance_parent_returned_as_full_identifier(monkeypatch):
+    parent = "/SPACE/PROJECT/MOLE1"
+    calls = []
+
+    def get_objects(**kwargs):
+        calls.append(kwargs)
+        if kwargs.get("permId") == "substance-1":
+            return things(
+                [{"permId": "substance-1", "type": "SUBSTANCE", "parents": [parent]}]
+            )
+        if kwargs.get("identifier") == parent:
+            return things(
+                [{"permId": "concept-1", "identifier": parent, "type": "MOLECULE"}]
+            )
+        return things([])
+
+    monkeypatch.setattr(
+        openbis,
+        "connect",
+        lambda: SimpleNamespace(
+            url="https://example.org/openbis", get_objects=get_objects
+        ),
+    )
+    substance = openbis.search(identifier="substance-1")["items"][0]
+    concept = openbis.search(identifier=substance["parents"][0])["items"][0]
+    assert concept["type"] == "MOLECULE"
+    assert concept["permId"] == "concept-1"
+    assert "parents" in calls[1]["attrs"]
+    assert frontend_view_data(concept["url"]) == {"permIdOrIdentifier": "concept-1"}
 
 
 @pytest.mark.parametrize(
