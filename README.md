@@ -283,3 +283,22 @@ Home and ORCA applications. Open `/apps/apps/home/start.ipynb` or
 `/apps/apps/orca/orca.ipynb`; the separate preview entry points are retired.
 Reopen old app tabs to use the updated code. Conversations now use the default
 private state directory above, including the migrated preview history.
+
+
+### Application-owned workflow guides
+
+An app can register an `aiidalab_assistant.workflow_guides` Python entry point
+named with its app ID. Its zero-argument callable returns a list of plain objects
+with `id`, `title`, `source`, `text` and a list of keyword `topics`. Keep the
+Markdown resource in the app package, include it in the wheel, and read it afresh
+in that callable. No ORM nodes or long-lived application state may be returned.
+
+The shared service supplies the full guide to every provider when the app is
+active/selected or a topic matches, and always supplies the available catalog.
+Its instructions require consultation before specialized workflow advice.
+`read_workflow_guide(guide_id)` reopens the current content without an action.
+Assistant events record the consulted guide ID and SHA-256 in `knowledge_sources`;
+tool consultations retain the content and hash in the existing tool audit.
+A relevant registered guide that fails to load stops the answer with an error.
+Guides do not grant permissions or bypass existing app/action/revision checks.
+After installing new entry-point metadata, reopen existing notebook chats.

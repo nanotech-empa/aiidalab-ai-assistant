@@ -11,6 +11,7 @@ from .operations import profile_name, register_common
 from .prompts import SYSTEM_PROMPT
 from .sessions import SessionStore
 from .tools import ToolRegistry
+from .workflow_guides import register_workflow_guides, workflow_context
 
 
 class AssistantService:
@@ -24,6 +25,7 @@ class AssistantService:
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
         register_openbis(self.registry)
+        register_workflow_guides(self.registry)
         if adapter:
             adapter.register(self.registry)
 
@@ -59,10 +61,24 @@ class AssistantService:
             instructions += "\nConversation selection:\n" + json.dumps(
                 saved.get("selection", {})
             )
+            try:
+                guide_text, guide_catalog, guide_sources = workflow_context(
+                    question, context, saved.get("selection", {})
+                )
+            except Exception as exc:
+                self.store.append(sid, "error", str(exc), model=model, effort=effort)
+                raise
+            instructions += "\nAvailable app workflow guides:\n" + json.dumps(
+                guide_catalog
+            )
+            instructions += (
+                "\nRequired app workflow guidance for this turn:\n" + guide_text
+            )
             knowledge = retrieve(question + " " + str(context.get("app", "")))
             sources = list(
                 dict.fromkeys(re.findall(r"\[Memory source: ([^\]\n]+)\]", knowledge))
             )
+            sources.extend("App guide: " + source for source in guide_sources)
             instructions += "\nRelevant dated knowledge:\n" + knowledge
             messages = []
             image_bytes = 0
