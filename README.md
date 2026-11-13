@@ -302,3 +302,31 @@ tool consultations retain the content and hash in the existing tool audit.
 A relevant registered guide that fails to load stops the answer with an error.
 Guides do not grant permissions or bypass existing app/action/revision checks.
 After installing new entry-point metadata, reopen existing notebook chats.
+
+## Licence and software credit
+
+This project is authored by **Carlo Antonio Pignedoli** and **Fabio Lopes**.
+It is distributed under the [MIT licence](LICENSE), with copyright
+**2026 nanotech-empa**. Retain the applicable copyright and permission notices
+when copying or distributing copies or substantial portions of this software.
+Dependencies and separately licensed components retain their own licences,
+credits and notices.
+
+Please credit [AiiDAlab AI Assistant](https://github.com/nanotech-empa/aiidalab-ai-assistant),
+its authors and its [contributors](https://github.com/nanotech-empa/aiidalab-ai-assistant/graphs/contributors),
+and identify the release or immutable commit used. [CITATION.cff](CITATION.cff)
+records the software authorship. No archival DOI or released-version citation
+is assigned by this development revision.
+
+When AiiDA workflows or provenance contribute to research, acknowledge the
+[AiiDA team and its three papers](https://github.com/nanotech-empa/.github/blob/main/CITATION_GUIDANCE.md#aiida).
+When AiiDAlab is used, also acknowledge the
+[AiiDAlab team and its two platform papers](https://github.com/nanotech-empa/.github/blob/main/CITATION_GUIDANCE.md#aiidalab).
+Credit the scientific apps, simulation codes, numerical methods and original
+implementations actually used. The
+[AiiDAlab Quantum ESPRESSO app citation](https://github.com/nanotech-empa/.github/blob/main/CITATION_GUIDANCE.md#aiidalab-quantum-espresso-app)
+applies when that app or relevant work derived from it was used.
+
+The [shared credit guide](https://github.com/nanotech-empa/.github/blob/main/CITATION_GUIDANCE.md)
+keeps licence compliance, software attribution and scientific acknowledgements
+separate. Scientific citation requests are not additional MIT licence conditions.

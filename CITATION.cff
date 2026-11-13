@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+type: software
+title: AiiDAlab AI Assistant
+message: If you use this software, please credit its authors and identify the release
+  or immutable commit used. See README.md for applicable scientific acknowledgements.
+authors:
+- family-names: Pignedoli
+  given-names: Carlo Antonio
+- family-names: Lopes
+  given-names: Fabio
+repository-code: https://github.com/nanotech-empa/aiidalab-ai-assistant
+url: https://github.com/nanotech-empa/aiidalab-ai-assistant
+license: MIT
