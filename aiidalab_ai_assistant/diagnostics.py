@@ -62,7 +62,9 @@ def _error_signals(text):
     patterns = {
         "ssh_authentication": (
             "authenticationexception",
+            "permissiondenied",
             "authentication failed",
+            "permission denied for user",
             "permission denied (publickey",
             "no authentication methods available",
             "certificate has expired",
@@ -79,6 +81,11 @@ def _error_signals(text):
             "could not resolve hostname",
             "name or service not known",
             "temporary failure in name resolution",
+        ),
+        "ssh_host_key": (
+            "hostkeynotverifiable",
+            "host key verification failed",
+            "remote host identification has changed",
         ),
     }
     return [
@@ -117,6 +124,8 @@ def _process_snapshot(identifier, child_limit, log_limit):
                 "uuid": computer.uuid,
                 "label": computer.label,
                 "hostname": computer.hostname,
+                "transport_type": computer.transport_type,
+                "scheduler_type": computer.scheduler_type,
             }
             if computer
             else None
@@ -276,7 +285,9 @@ def check_computer_connection(computer_uuid):
     result.update(
         computer_uuid=computer_uuid,
         observed_at=observed,
-        observed_error_families=_error_signals(result.get("error", "")),
+        observed_error_families=_error_signals(
+            result.get("error_type", "") + ": " + result.get("error", "")
+        ),
         scope="One connection using the current AiiDA user's configured transport. "
         "No remote commands, scheduler queries, file writes or process actions. "
         "Success verifies connection/authentication only, not job readiness.",

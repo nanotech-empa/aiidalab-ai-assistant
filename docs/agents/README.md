@@ -113,6 +113,15 @@ imported source content/provenance, units, indexing and scientific meaning intac
 
 ## Researcher-level support and interrupted calculations
 
+For scientific interpretation, follow the packaged
+[scientific evidence guide](../../aiidalab_ai_assistant/knowledge/scientific-interpretation.md).
+Separate completion, numerical convergence, state identity and physical model
+adequacy. Inspect saved evidence before endorsing a proposed interpretation;
+give the smallest useful next comparison and its assumptions. Use
+`inspect_result_array` for saved numeric NPZ/NPY files instead of text decoding
+or rerunning the solver. The [conversation acceptance suite](../evaluation/README.md)
+tests these distinctions through real app chats, with explicit scientific rubrics.
+
 Assume a researcher familiar with physics/chemistry and AiiDAlab, who may not
 know AiiDA terminology or the requested method's details. Lead with the physical
 or practical consequence, then the evidence and next useful step. Explain a
@@ -129,12 +138,25 @@ not proof of root cause: SSH banner errors do not establish expired credentials.
 Historical errors on a finished result do not establish a current block. Stored
 scheduler state is explicitly not a live scheduler query.
 
-For Daint authentication rejection, ask the user to renew their CSCS credentials
-in the AiiDAlab environment used by the background worker. The current
-[CSCS SSH guide](https://docs.cscs.ch/access/ssh/) links the account dashboard and
-supported renewal procedure; verify its current SSH instructions when giving
-concrete steps. Never request passwords, private keys or MFA codes in chat, and
-do not rewrite SSH configuration or try alternate identities as a shortcut.
+The diagnosis and recovery workflow applies to **every configured computer**,
+including synchronous and asynchronous SSH transports. Use the affected child's
+computer UUID, hostname, transport and scheduler; never select actions by a
+hard-coded label such as Daint. A parent can have children on different computers.
+Authentication rejection does not by itself establish credential expiry, and
+not every site uses expiring keys, certificates, MFA or the same renewal service.
+Host-key verification errors concern server identity; consult official host-key
+information rather than bypassing verification or treating them as key expiry.
+
+Use machine-specific information as supporting context: consult the computer's
+configuration, approved setup repository and current official site documentation
+for access renewal, login host, scheduler/allocation, scratch policy and outages.
+Keep the computer/site identity, source link and verification date with those
+notes; verify historical procedures before giving concrete commands. For an
+actual CSCS computer, the [CSCS SSH guide](https://docs.cscs.ch/access/ssh/) is an
+access reference. It is not a renewal recipe for another institution's computer.
+When renewal is needed it must reach the AiiDAlab environment used by the
+background worker. Never request passwords, private keys or MFA codes in chat,
+and do not rewrite SSH configuration or try alternate identities as a shortcut.
 
 After renewal, `check_computer_connection` can open the existing configured AiiDA
 transport once with a 45-second timeout. It runs no remote commands and changes

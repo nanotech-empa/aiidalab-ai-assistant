@@ -63,11 +63,21 @@ and scheduler ID, and exact earlier actions and outcomes. Remove identities and 
 `inspect_process` reads fresh AiiDA state and bounded children/log tails. It exposes
 pause state, actual computer, checkpoint availability, stored scheduler identity
 and dated error families without changing jobs. Follow truncation and distinguish
-historical errors from a current blockage. Authentication rejection, hostname
-resolution failure and SSH banner timeout are different observations. An expired
-CSCS credential is a plausible authentication cause, not proof from a generic SSH
-error. Use current official [CSCS SSH guidance](https://docs.cscs.ch/access/ssh/)
-for renewal in the environment used by AiiDA; never collect secrets in chat.
+historical errors from a current blockage. This workflow applies to every
+configured computer, including synchronous and asynchronous SSH transports.
+Resolve each affected child's computer UUID, hostname, transport and scheduler;
+do not select recovery actions by computer name. Authentication rejection,
+hostname resolution failure and SSH banner timeout are different observations.
+Credential expiry is one possible cause, not an assumption for every SSH site.
+
+Machine-specific knowledge supplies context, not separate recovery actions.
+Consult the actual computer configuration, approved setup repository and current
+official site documentation for access renewal, hostname, scheduler/allocation,
+scratch policy and service status. Record the source and verification date for
+such notes; historical procedures are not current evidence. For a verified
+CSCS computer, the [CSCS SSH guide](https://docs.cscs.ch/access/ssh/) is an access
+reference; do not apply its renewal procedure to unrelated computers. Renewal
+must reach the environment used by AiiDA. Never collect secrets in chat.
 
 `check_computer_connection` tries the existing configured transport once, with a
 45-second timeout and no remote commands or writes. Use it for requested current
