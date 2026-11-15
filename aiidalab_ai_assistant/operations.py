@@ -196,7 +196,47 @@ def discover_apps(apps_root=None):
 
 
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
+    from .diagnostics import check_computer_connection, inspect_process
     from .structures import search_structures
+
+    registry.add(
+        "inspect_process",
+        "Inspect a calculation/workflow and bounded child processes: current "
+        "pause/state, computer, stored scheduler job/state, checkpoints and recent "
+        "dated errors. Read-only database evidence, no live SSH/scheduler probe. "
+        "Start here for paused, stuck or failed calculations. Omit optional limits "
+        "initially (defaults: 8 processes, 3 logs each). Allowed maxima are 16 "
+        "processes and 8 logs; follow truncation by inspecting individual children.",
+        object_schema(
+            {
+                "identifier": {"type": "string"},
+                "max_nodes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16,
+                    "description": "Processes to inspect: 1–16; omit for default 8.",
+                },
+                "log_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8,
+                    "description": "Recent logs per process: 1–8; omit for default 3.",
+                },
+            },
+            ["identifier"],
+        ),
+        inspect_process,
+    )
+
+    registry.add(
+        "check_computer_connection",
+        "Verify the existing configured AiiDA computer connection once (45-second "
+        "timeout), for current diagnosis or after the user renews credentials. "
+        "No remote commands, files or process changes. Do not use for a hypothetical "
+        "case, retry a known expired credential, or claim it checks the scheduler.",
+        object_schema({"computer_uuid": {"type": "string"}}, ["computer_uuid"]),
+        check_computer_connection,
+    )
 
     string = {"type": "string"}
     registry.add(
@@ -204,11 +244,13 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         "Search AiiDA StructureData/CifData by label/description in any app. "
         "Paginated UUID results; empty query lists newest. This is not a chemical "
         "identity search. Use the destination app's importer to load a result.",
-        object_schema({
-            "query": {"type": "string", "maxLength": 200},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 50},
-            "offset": {"type": "integer", "minimum": 0},
-        }),
+        object_schema(
+            {
+                "query": {"type": "string", "maxLength": 200},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                "offset": {"type": "integer", "minimum": 0},
+            }
+        ),
         search_structures,
     )
     registry.add(

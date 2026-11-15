@@ -4,7 +4,7 @@ import json
 import uuid
 from dataclasses import dataclass
 
-from jsonschema import validate
+from jsonschema import ValidationError, validate
 
 
 def object_schema(properties=None, required=()):
@@ -61,6 +61,12 @@ class ToolRegistry:
             else:
                 result = tool.handler(**arguments)
             json.dumps(result)  # No ORM objects may cross this boundary.
+        except ValidationError as exc:
+            field = ".".join(str(part) for part in exc.absolute_path) or "arguments"
+            result = {
+                "error": f"{name}: {field}: {exc.message}",
+                "error_type": "ValidationError",
+            }
         except Exception as exc:
             result = {"error": str(exc), "error_type": type(exc).__name__}
         self.audit(name, arguments, result)

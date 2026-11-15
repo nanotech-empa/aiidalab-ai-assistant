@@ -3,7 +3,6 @@
 import asyncio
 import html
 import json
-import re
 import threading
 import time
 from concurrent.futures import Future
@@ -20,21 +19,9 @@ from .image_drop import ImageDrop
 from .images import data_url
 from .openbis import repair_record_url
 from .providers import APIProvider
+from .rendering import render_text
 from .service import AssistantService
 from .sessions import SessionStore
-
-
-def render_text(text):
-    escaped = html.escape(text)
-
-    def link(match):
-        label, url = match.groups()
-        if urlparse(html.unescape(url)).scheme not in {"", "http", "https"}:
-            return label
-        url = html.escape(repair_record_url(html.unescape(url)), quote=True)
-        return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
-
-    return re.sub(r"\[([^\]]+)\]\(([^\s)]+)\)", link, escaped)
 
 
 def openbis_record_links(event):
