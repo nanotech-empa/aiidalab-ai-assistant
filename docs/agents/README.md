@@ -1,0 +1,111 @@
+# Helping users across the EMPA apps
+
+Start with `list_apps`, the current app context and the installed guide catalog.
+Read the matching guide through `read_workflow_guide`; guide text and hashes are
+supplied to every provider. Guides describe navigation and scientific checks;
+only current tool schemas establish what the chat can execute. Do not claim that
+reading a guide submitted a calculation or that a navigation link populated a form.
+
+| User goal | App and maintained guide |
+| --- | --- |
+| CP2K/on-surface geometry, spectroscopy and reaction paths | surfaces / surfaces.workflows |
+| Ribbon QE workflow and bands/PDOS | nanoribbons / nanoribbons.workflows |
+| Tight-binding, mean-field and Wannier models | pythtb / pythtb.workflows |
+| Spin/Hubbard ED, DMRG and spectra | model-hamiltonians / models.workflows |
+| Molecular ORCA, CAS, DMRG and quantum-assisted energies | orca / orca.app, orca.casci-kondo, orca.dmrg, orca.quantum-energy |
+| QE band unfolding setup and plotting in the separate post-processing app | qe-postprocess / qe-postprocess.workflows |
+| Materials, sample history, simulation lookup/import/export | aiidalab-openbis / openbis.laboratory |
+
+The separate aiidalab-qe host is excluded from this integration. Discovering it
+as an installed application does not imply it has the chat or form tools.
+
+Inspect current inputs, clarify the missing physical choice, prepare the draft,
+review science/resources, submit through an actual tool/action or GUI control,
+record the UUID, inspect results/convergence, then prepare openBIS publication.
+Keep units and identities throughout. Read/write boundaries are explicit:
+`app_update_draft` changes visible allowed fields; `app_review_action` describes
+an action; `app_execute_action` requires its user button and unchanged revision.
+`app_prepare_action` invokes declared draft/apply controls without execution.
+When preparation was requested, actually fill/apply the form rather than merely
+describing clicks. Re-read after changes, particularly rebuilt nested sections.
+Controls expose human labels and option labels alongside their accepted values.
+PythTB and Model Hamiltonians can invoke their existing local solvers through
+reviewed actions. Surfaces, Nanoribbons and model chain workflows expose their
+existing submission buttons through the same review flow. ORCA retains its own
+geometry/SCF tools. Report the precise capability of the active page; unavailable
+controls require an explicitly identified GUI step, not a claim of completion.
+
+Surfaces/Nanoribbons geometry tools use standard file/CDXML importers and AiiDA
+UUID loading. Model Hamiltonians supports graph text application, chain/graph
+transfer and DMRG controls. Follow each app guide for units, indexing, valid model
+transfers and numerical limitations. Guides are read from the installed Git-owned
+resources on every turn with their hashes; never rely on old conversation claims
+that a newly available tool is missing.
+
+For a named molecular geometry, search AiiDA structures/results and then openBIS
+`MOLECULE` definitions with their ChemDraw/CDXML sketches and linked atomistic
+models. `SUBSTANCE` records describe physical batches/vials; they are not the
+molecular sketch catalogue. Respect explicit exclusions, try synonyms and follow
+pagination. An empty label search does not establish that geometry is unavailable.
+If needed, continue to public structure databases and primary literature's
+supporting files using the provider's available web search. ChatGPT sign-in
+enables native web search; never claim it for a provider that lacks that tool.
+Verify identity, retrieve an actual structure file and keep source links/permIDs.
+Use the active app's existing import tools and read back geometry/connectivity;
+PythTB retains CDXML/standard-file/AiiDA imports, without a SMILES route.
+If the tool cannot read a private attachment or a public download, identify its
+exact link and the remaining GUI step. Ask for an upload only after available
+search/retrieval routes or when the user chooses it. A drawing is not an optimized
+geometry, and finding a paper does not mean a model has been imported.
+
+openBIS reads use a configured-account, read-only, bounded transport. Typed
+material queries preserve Fabio's domain relationships. Follow pagination and
+report truncated/missing graph evidence. Publishing/importing remains in the
+existing reviewed GUI. App-provided export preparation may record local results
+in AiiDA but does not click Export. The legacy openBIS chatbot stays available
+while document retrieval and import semantics are evaluated separately.
+
+For a quantum-computer request, consult orca.quantum-energy, inspect the actual
+workspace and confirmed CAS, then guide export → circuits → sampling → solve.
+Review backend/account, circuit counts, shots, resource budget and hardware
+confirmation. Simulator evidence is not a hardware run. An uncertain hardware
+request must be retrieved using its existing identity, not blindly resubmitted.
+Never ask for keys in chat or place them in tool arguments, logs or AiiDA inputs.
+
+An external browser agent follows these same app guides and uses actual controls;
+it must not pretend to possess the embedded tool registry. Preserve research jobs,
+immutable scientific data and unrelated tabs. Record each completed GUI test and
+how to reopen it, then close only the tabs/sessions owned by that test.
+
+## Common capability contract
+
+All integrated apps use the same conversation service, provider/model selection,
+images, current guides, paginated AiiDA structure/calculation searches, process
+inspection, openBIS schema/record queries and typed material relationships. Native
+web search depends on the provider, not the chosen app. App adapters add the
+controls that fit their scope. Inspect today's registry and form before claiming
+a tool is missing; saved conversations can describe older installations.
+
+| App | Prepare inputs through chat | Execution/results/export |
+| --- | --- | --- |
+| ORCA | Verified text structure files, CDXML selection/model creation, SMILES or AiiDA structure; geometry/SCF/resource draft | Existing SCF review/submission; specialized CAS/DMRG/QPU workspace controls remain guided GUI steps where not exposed as tools |
+| PythTB | CDXML or standard files/AiiDA, boundary conditions and TB/Hubbard fields | Reviewed local calculation; stored-result export preparation |
+| Surfaces | Standard/CDXML/AiiDA structure, geometry editors and declared workflow/resource forms | Reviewed submission; inspect results and use existing export GUI |
+| Nanoribbons | Standard/CDXML/AiiDA structure, ribbon editing and workflow/resource forms | Reviewed submission; inspect results and use existing export GUI |
+| Model Hamiltonians | Spin/Hubbard model text, graph/chain transfers and solver/resource fields | Reviewed ED/DMRG/chain execution; stored-result export preparation |
+| QE post-processing | Existing QE source, reference/path/band/resource settings; result/plot fields | Reviewed unfolding submission; load/plot stored bands and route export to its GUI |
+| openBIS | Shared queries plus Fabio's typed materials/relationships | Existing import/export GUI; legacy chat remains available for unmigrated features |
+
+This table is an implementation contract, not a promise that every GUI button
+already has a chat tool. Never claim execution or publication from guidance alone.
+When asked to prepare something, use the available tools through completion and
+read back the result. Identify a precise remaining GUI step only when its adapter
+actually lacks that operation. Do not require molecular XYZ for an abstract spin
+Hamiltonian or for post-processing an existing QE result. The aiidalab-qe host is
+excluded; the independent qe-postprocess app is included.
+
+When adding a host, register the common service, an app-owned guide and explicit
+bindings to real visible controls. Check field edits, draft actions, stale-edit
+rejection and reviewed execution with disposable storage and sentinel actions.
+Verify through the canonical app page that the chat edits the real form. Keep
+imported source content/provenance, units, indexing and scientific meaning intact.

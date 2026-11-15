@@ -15,6 +15,11 @@ integrations; other apps use the same panel with their own form adapters.
   press **Continue** to reopen it. App handoff links preselect their conversation
   but also require Continue; opening a page does not restore its old chat or
   calculation selection automatically.
+- **Verbose** is off on each page load. Enable it to show tool traces, Git guidance
+  sources, and per-answer model/thinking/token details. The toggle also applies to
+  saved conversations; it changes only the display, without deleting evidence or
+  making another model request. Replies, errors, result links and action controls
+  remain visible in the compact view.
 - **Delete this chat** removes the selected conversation; **Delete all chats**
   removes the history shared by Home and the scientific apps in this instance.
   Each button asks for confirmation. Provider/model/thinking preferences and
@@ -96,7 +101,8 @@ malformed reply produces an explicit error, retaining known token usage. Truncat
 and wrong-model responses fail before repair or execution. Correction requests
 are included in the usage totals.
 
-Each answer displays the provider-reported input, output and total token usage,
+With **Verbose** enabled, each answer displays the provider-reported input, output
+and total token usage,
 summed across its tool requests, plus recorded conversation usage in tokens and
 M tokens. Missing counters are not replaced with estimates; partial reporting
 is labelled. Known usage before a later transport error is retained. Reasoning
@@ -114,8 +120,8 @@ authentication check. **Forget connection** removes that saved key for future
 requests in all apps; an already-running request may finish. Deleting chats does
 not delete connections.
 Local Git guidance is read from the checkout automatically on every turn, without
-executing skill scripts or pulling Git. Expand **Git guidance used** below an
-answer to see its source filenames and content hashes.
+executing skill scripts or pulling Git. Enable **Verbose**, then expand
+**Git guidance used** below an answer to see its source filenames and content hashes.
 
 References: [CSCS API and capabilities](https://docs.cscs.ch/services/inference/api/),
 [vLLM request protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
@@ -268,8 +274,12 @@ apply. Current tool coverage is explicit:
   storage policies and analysis editors still need dedicated tools. The deployed
   integration includes the current open-shell/XPS scientific backend; spectroscopy
   settings remain available through its existing GUI.
-- Other apps need adapters to control their forms. No process-list development
-  is included.
+- Surfaces and Nanoribbons expose declared scientific/resource/editor sections,
+  standard/CDXML/AiiDA geometry import and reviewed submission buttons. Model
+  Hamiltonians additionally exposes graph text application, chain/graph transfer,
+  DMRG controls and reviewed local solving. Current field labels/options and the
+  app-owned guides drive form filling; adapters do not evaluate arbitrary Python
+  or expose notebook globals. New or unsupported controls still need a host binding.
 
 ## Verification
 
@@ -279,7 +289,8 @@ See [the validation record](docs/integration-validation.md) for integration chec
 and remaining live-provider validation.
 
 On the development instance, the shared package is installed into the normal
-Home and ORCA applications. Open `/apps/apps/home/start.ipynb` or
+Home, ORCA, PythTB, Model Hamiltonians, Surfaces, Nanoribbons and openBIS apps.
+Open the relevant app from Home, for example `/apps/apps/home/start.ipynb` or
 `/apps/apps/orca/orca.ipynb`; the separate preview entry points are retired.
 Reopen old app tabs to use the updated code. Conversations now use the default
 private state directory above, including the migrated preview history.
@@ -330,3 +341,24 @@ applies when that app or relevant work derived from it was used.
 The [shared credit guide](https://github.com/nanotech-empa/.github/blob/main/CITATION_GUIDANCE.md)
 keeps licence compliance, software attribution and scientific acknowledgements
 separate. Scientific citation requests are not additional MIT licence conditions.
+
+
+## Scientific-app expansion and openBIS pilot
+
+[The cross-app agent guide](docs/agents/README.md) maps submission, result review,
+openBIS and quantum-assisted workflows to the maintained app-owned guides.
+PythTB, Model Hamiltonians, Surfaces and Nanoribbons provide optional shared
+panels and explicit form bindings. ORCA's geometry adapter is restored on its
+current app line. The aiidalab-qe host remains excluded.
+
+Notebook apps can declare `workflow_guides` in assistant.json, each with `id`,
+`title`, `path` and keyword `topics`. Paths must resolve to Markdown inside the
+app checkout. Resources are reread and hashed each turn without importing host
+code. Existing packaged entry-point guides continue to work. A broken relevant
+guide prevents unsupported specialized advice instead of silently disappearing.
+
+The optional modern openBIS app registers its typed material and relationship
+read services with every panel. It uses the same bounded, credential-redacted
+read-only connection as common openBIS inspection. Its shared-chat notebook keeps
+Fabio's original chatbot accessible for capabilities not yet migrated. No
+LangChain/provider dependency changes are required by this bridge.

@@ -42,6 +42,8 @@ def openbis_record_links(event):
     if event["metadata"].get("tool") not in {
         "openbis_search",
         "openbis_recent_activity",
+        "openbis_search_materials",
+        "openbis_relationships",
     }:
         return []
     try:
@@ -123,6 +125,16 @@ class AssistantPanel(ipw.VBox):
         self.refresh_models = ipw.Button(description="Refresh models", icon="refresh")
         self.model_note = ipw.HTML()
         self.usage = ipw.HTML()
+        self.verbose = ipw.Checkbox(
+            value=False,
+            description="Verbose",
+            indent=False,
+            tooltip="Show tool details, guidance sources, and model/token metadata",
+        )
+        self.guidance_note = ipw.HTML(
+            "<small>Uses the current app context and relevant local "
+            "Git guidance automatically.</small>"
+        )
         self.endpoint = ipw.Text(
             description="API URL",
             value="https://api.openai.com/v1",
@@ -200,10 +212,8 @@ class AssistantPanel(ipw.VBox):
                 ),
                 self.connection,
                 self.model_note,
-                ipw.HTML(
-                    "<small>Uses the current app context and relevant local "
-                    "Git guidance automatically.</small>"
-                ),
+                self.verbose,
+                self.guidance_note,
                 self.usage,
                 self.transcript,
                 self.status,
@@ -227,6 +237,7 @@ class AssistantPanel(ipw.VBox):
         self.delete_this.on_click(lambda _: self._request_delete(all_chats=False))
         self.delete_all.on_click(lambda _: self._request_delete(all_chats=True))
         self.sessions.observe(self._session_changed, names="value")
+        self.verbose.observe(lambda _: self._render(), names="value")
         self.provider.observe(self._provider_changed, names="value")
         self.model.observe(self._model_changed, names="value")
         self.effort.observe(self._save_settings, names="value")
@@ -693,6 +704,9 @@ class AssistantPanel(ipw.VBox):
     def _render(self):
         chunks = []
         record_links = []
+        verbose = self.verbose.value
+        self.guidance_note.layout.display = "" if verbose else "none"
+        self.usage.layout.display = "" if verbose else "none"
 
         def show_record_links():
             if record_links:
@@ -707,19 +721,31 @@ class AssistantPanel(ipw.VBox):
         for event in history:
             if event["role"] == "tool":
                 record_links.extend(openbis_record_links(event))
-                chunks.append(
-                    "<details><summary>"
-                    + html.escape(event["metadata"].get("tool", "Action"))
-                    + "</summary><pre>"
-                    + html.escape(event["content"])
-                    + "</pre></details>"
-                )
+                if verbose:
+                    chunks.append(
+                        "<details><summary>"
+                        + html.escape(event["metadata"].get("tool", "Action"))
+                        + "</summary><pre>"
+                        + html.escape(event["content"])
+                        + "</pre></details>"
+                    )
+                else:
+                    try:
+                        result = json.loads(event["content"])
+                    except (TypeError, ValueError):
+                        result = None
+                    if isinstance(result, dict) and result.get("error"):
+                        chunks.append(
+                            "<p><b>Action failed</b></p><div>"
+                            + render_text(str(result["error"]))
+                            + "</div>"
+                        )
             else:
                 if event["role"] == "user":
                     show_record_links()
                 meta = event["metadata"]
                 label = event["role"].capitalize()
-                if meta.get("model"):
+                if verbose and meta.get("model"):
                     label += (
                         f" · {meta['model']} · thinking: "
                         f"{meta.get('effort', 'default')}"
@@ -731,13 +757,13 @@ class AssistantPanel(ipw.VBox):
                 )
                 if event["role"] in {"assistant", "error"}:
                     show_record_links()
-                if meta.get("usage"):
+                if verbose and meta.get("usage"):
                     chunks.append(
                         "<p><small>"
                         + html.escape(self._usage_text(meta["usage"]))
                         + "</small></p>"
                     )
-                if meta.get("knowledge_sources"):
+                if verbose and meta.get("knowledge_sources"):
                     sources = "\n".join(meta["knowledge_sources"])
                     chunks.append(
                         "<details><summary>Git guidance used</summary><pre>"
@@ -842,10 +868,7 @@ class AssistantPanel(ipw.VBox):
         self._set_busy(True)
         self.question.value = ""
         self.actions.children = []
-        self.status.value = (
-            f"<small>Using {html.escape(model)} · thinking: "
-            f"{html.escape(effort)}</small>"
-        )
+        self.status.value = "Thinking…"
 
         def answer():
             recorded = False
@@ -858,12 +881,13 @@ class AssistantPanel(ipw.VBox):
                         self.image_drop.clear()
                     self._render()
                     self._refresh_sessions()
-                    self.status.value = "<small>" + html.escape(stage) + "…</small>"
+                    label = stage if self.verbose.value else "Working"
+                    self.status.value = "<small>" + html.escape(label) + "…</small>"
 
                 self._dispatch(show)
 
             try:
-                result = self.service.answer(
+                self.service.answer(
                     question,
                     provider,
                     model,
@@ -871,14 +895,7 @@ class AssistantPanel(ipw.VBox):
                     progress,
                     images=images,
                 )
-                self._dispatch(
-                    lambda: setattr(
-                        self.status,
-                        "value",
-                        f"<small>{html.escape(result['model'])} · thinking: "
-                        f"{html.escape(result['effort'])}</small>",
-                    )
-                )
+                self._dispatch(lambda: setattr(self.status, "value", ""))
             finally:
 
                 def finished():

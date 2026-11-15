@@ -10,6 +10,7 @@ from aiidalab_ai_assistant.workflow_guides import workflow_context
 
 @pytest.fixture
 def guide_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIIDALAB_ASSISTANT_APPS", str(tmp_path))
     path = tmp_path / "casci-kondo.md"
     path.write_text("Use exact common orbitals. Reject explicit CI nonconvergence.")
 
