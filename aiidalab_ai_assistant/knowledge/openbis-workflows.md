@@ -3,7 +3,9 @@
 Use `openbis_guide` to read this how-to and the installed app's schema, molecular
 search and simulation documentation. This guide is versioned with the assistant.
 Use `openbis_status`, `openbis_schema`, `openbis_search` and
-`openbis_recent_activity` for current evidence. Never treat Git documentation
+`openbis_recent_activity` for current evidence. When registered, the app-owned
+`openbis_search_materials` and `openbis_relationships` provide typed lab queries
+and bounded provenance traversal. Never treat Git documentation
 as an inventory of the connected database.
 
 ## Understand the connected openBIS
@@ -35,7 +37,8 @@ Keep these roles distinct, checking the live type metadata and actual links:
 
 For simulation questions, search for the ideal molecular/crystal concept first
 when database searches are permitted. If a result is a physical substance or
-crystal, read its `parents` and fetch those objects with
+crystal, inspect both its object-valued properties (`MOLECULES` or
+`CRYSTAL_CONCEPT`) and `parents`, and fetch those objects with
 `openbis_search(identifier=<returned full object identifier or permID>)`. Check
 each parent's type rather than assuming every parent is the desired concept.
 A substance can have several molecular parents; report the candidates and use
@@ -64,11 +67,27 @@ Do not claim absence after searching only the app's preferred collections.
 
 ## Find molecules, samples, measurements or simulations
 
+When a simulation needs a molecule missing from AiiDA, proactively search the
+`MOLECULE` catalogue: the ideal chemical definitions with ChemDraw sketches.
+Do not substitute a `SUBSTANCE` inventory search. Unless the user excluded this
+source, an empty AiiDA search is a reason to try openBIS, not to demand an upload.
+
 Inspect the appropriate live type with `openbis_schema`. Query properties using
 `openbis_search(where={...})`. For example, after verifying `NAME` is assigned
 to `MOLECULE`, search `{"NAME": "*benzene*"}`; also check an available IUPAC-name
 field if needed. A name match or a sum formula alone does not prove chemical
 identity. Follow all pages before claiming no records exist.
+For example, use `openbis_search(kind="objects", type_code="MOLECULE",
+where={"NAME": "*goblet*"})`, then try recorded synonyms where necessary.
+Inspect each candidate's datasets with `openbis_search(kind="datasets",
+related_to=<concept permID>)`. ChemDraw sketches are CDXML attachments/raw data;
+an `ELN_PREVIEW` thumbnail alone is not an importable chemical graph or geometry.
+Use the existing molecule/ELN importer GUI when attachment content is not exposed
+by the current chat tools; return the concept/dataset links and the precise step.
+If the accessible catalogue has no suitable representation, continue with the
+available public web/literature search for a verified structure file. Preserve
+the distinction between "no matching name", "no accessible sketch/geometry" and
+"no such molecule"; only the first two can follow from these searches.
 Separate exact name matches from substring matches in the answer: a search for
 `*benzene*` also returns ethylbenzene and other derivatives, which are not benzene.
 Inspect available structural evidence before proposing a record as the molecule
@@ -115,7 +134,7 @@ in the conversation so the user can select them.
 | Retrieve/import simulations | `import_simulations` | Import/export simulations → Import simulations |
 | Upload/export calculations | `export_simulations` | Import/export simulations → Export simulations |
 | Create a molecule | `create_molecule` | Import simulations → Add molecule |
-| Create an experiment for export | `create_experiment` | Export simulations → Create new experiment |
+| Select a destination collection | `create_experiment` | Create it in the openBIS laboratory GUI if needed; Export simulations → select project and existing collection |
 
 For creation, establish the destination project/collection, meaningful name,
 required metadata and relationships. Do not create records directly through
@@ -161,8 +180,8 @@ The existing GUI and schema are maintained in
 [aiidalab-openbis](https://github.com/nanotech-empa/aiidalab-openbis),
 with the ELN connector in
 [aiidalab-eln](https://github.com/aiidalab/aiidalab-eln).
-The installed modern openBIS development line is the #128 → #132 → #133 stack;
-the ELN structure importer is #93. These are development branches, not a claim of
-production readiness. `openbis_guide` supplies content hashes for the actual
+The current integration follows the modern master/main line and the explicit
+local feature commits. Historical PR stacks do not establish the installed
+version or production readiness. `openbis_guide` supplies content hashes for the actual
 installed documents. Update routes and examples when those interfaces change.
 Keep credentials solely in the local ELN configuration, never in this guide.

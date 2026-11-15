@@ -42,7 +42,7 @@ ROUTES = {
     ),
     "create_experiment": (
         "3_import_export_simulations.ipynb",
-        "Export simulations → Create new experiment",
+        "Export simulations → Select project and existing collection",
     ),
 }
 DOCS = {
@@ -127,7 +127,56 @@ def _clean(value):
 
 def _records(things):
     # Do not iterate lazy pyBIS entities: that can issue one request per cell.
-    rows = _clean(json.loads(things.df.to_json(orient="records", date_format="iso")))
+    if isinstance(things, dict) and "objects" in things:
+        # Mixed object types can make pyBIS 7's DataFrame construction fail on
+        # list-valued properties. Select plain fields from the fetched response
+        # without traversing lazy entities or retaining its reference graph.
+        rows = []
+        for obj in things["objects"]:
+            row = dict(obj.get("properties", {}))
+            for key in (
+                "permId",
+                "identifier",
+                "code",
+                "type",
+                "registrationDate",
+                "modificationDate",
+            ):
+                value = obj.get(key)
+                if isinstance(value, dict):
+                    value = value.get("code" if key == "type" else key)
+                if value is not None:
+                    if key.endswith("Date") and isinstance(value, (int, float)):
+                        value = datetime.fromtimestamp(
+                            value / 1000, timezone.utc
+                        ).isoformat()
+                    row[key] = value
+            for key in ("registrator", "modifier"):
+                person = obj.get(key) or {}
+                if isinstance(person, dict) and person.get("userId"):
+                    row[key] = person["userId"]
+            for key in ("experiment", "project", "space"):
+                linked = obj.get(key) or {}
+                if isinstance(linked, dict):
+                    value = linked.get("identifier") or linked.get("code")
+                    if isinstance(value, dict):
+                        value = value.get("identifier")
+                    if value:
+                        row[key] = value
+            for key in ("parents", "children"):
+                row[key] = []
+                for related in obj.get(key, []):
+                    value = related.get("identifier") or related.get("permId")
+                    if isinstance(value, dict):
+                        value = value.get("identifier") or value.get("permId")
+                    if value:
+                        row[key].append(value)
+            rows.append(row)
+        rows = _clean(rows)
+    else:
+        rows = _clean(
+            json.loads(things.df.to_json(orient="records", date_format="iso"))
+        )
     for row in rows:
         for key, value in row.items():
             if isinstance(value, str) and len(value) > 6000:
@@ -343,9 +392,10 @@ def _search(
             raise ValueError("Use objects or datasets for related records.")
     if kind == "objects":
         arguments["attrs"] = ["experiment", "parents", "children"]
+        arguments["raw_response"] = True
     things = getattr(client, KINDS[kind])(**arguments)
     rows = _links(client, _records(things), kind)
-    total = things.totalCount
+    total = things["totalCount"] if isinstance(things, dict) else things.totalCount
     return {
         "kind": kind,
         "items": rows,
@@ -468,13 +518,25 @@ def open_gui(workflow):
         "tab": tab,
         "prefilled": False,
         "message": (
-            "Open the existing GUI and select the indicated tab. "
+            "Create the destination collection in the openBIS laboratory GUI, "
+            "then select it in this export form. No records were changed."
+            if workflow == "create_experiment"
+            else "Open the existing GUI and select the indicated tab. "
             "No records were changed. This version does not prefill its fields."
         ),
     }
 
 
 def register_openbis(registry):
+    # Optional app-owned domain services. Importing them never connects or loads
+    # the legacy chatbot stack; tools use the same bounded read-only transport.
+    try:
+        from aiida_openbis.assistant_queries import register_tools
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"aiida_openbis", "aiida_openbis.assistant_queries"}:
+            raise
+    else:
+        register_tools(registry)
     string = {"type": "string", "maxLength": 500}
     kind = {"enum": list(KINDS)}
     paging = {

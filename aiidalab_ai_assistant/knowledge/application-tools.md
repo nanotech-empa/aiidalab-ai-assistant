@@ -38,6 +38,56 @@ last assistant settings edit while the form has not changed again.
 App capabilities and scientific results come from the installed app and AiiDA.
 Historical memory does not prove a feature is installed or a calculation is complete.
 
+# Finding a named molecule or structure: AiiDA, openBIS and the web
+
+A request such as "prepare Clar's goblet geometry and parameters" authorizes
+search and draft preparation. Do not stop after a single empty AiiDA search and
+ask for an upload. Follow the user's source restrictions; otherwise:
+
+1. Inspect the current form and search AiiDA structures and relevant calculation
+   outputs. Try spelling variants, synonyms and identifiers; paginate results.
+   A label/description search is not a chemical identity search. Reuse a verified
+   suitable geometry by UUID, with its provenance.
+2. Read `openbis_guide` and query the live `MOLECULE` type through `openbis_search`.
+   These are the ideal molecular definitions with ChemDraw/CDXML sketches,
+   **not `SUBSTANCE` batches or vials**. Verify the sketch/structural properties,
+   inspect attached datasets and follow linked `ATOMISTIC_MODEL` records. Search
+   all accessible concept collections, not just inventory or one preferred list.
+   Return the concept's permID and exact link. See `openbis-workflows.md` for the
+   concrete search steps and physical-material relationships.
+3. If no suitable geometry is available, search the public web/literature using
+   the provider's available search tool. ChatGPT sign-in enables native web
+   search; other providers may lack it. Prefer authoritative structure databases,
+   authors' repositories and the original paper's supporting information. Try
+   the molecule's accepted names plus CDXML, XYZ, SDF, CIF or coordinates. For
+   Clar's goblet, also try Clar goblet and Clar's hydrocarbon. Cite the exact
+   record/paper and structure-file link, and verify which compound the file holds.
+   Report access/download restrictions honestly; a citation alone is not geometry.
+4. Import complete, verified file content using the current app's existing tools.
+   PythTB uses `pythtb_import_structure` for CDXML or standard text structure files,
+   then its CDXML Create model action if needed; ORCA uses `orca_import_structure`
+   for XYZ/extXYZ, CIF, PDB, MOL or SDF text with the current revision. ORCA also
+   accepts CDXML text; inspect its choices, then use `orca_prepare_cdxml` to
+   set the drawing options and invoke Create model.
+   For a literature coordinate table, preserve a complete labelled geometry
+   and its exact coordinates, check the atom count, and cite the source in the
+   XYZ comment. Do not ask the user to manually copy and upload accessible text.
+   Surfaces/Nanoribbons use their
+   corresponding `app_import_structure` route. Read the state again: formula,
+   atom count, connectivity, cell/periodicity and conversion messages. In PythTB
+   retain CDXML/standard files/AiiDA routes; do not propose SMILES import. If a
+   source offers only a drawing, explain the required conversion/review instead
+   of inventing coordinates. If a file cannot be read with the supplied tools,
+   give its exact source and the remaining download/upload or importer GUI step.
+
+Keep the source URL/DOI or openBIS permID and any AiiDA UUID in the handoff.
+Distinguish a ChemDraw graph from coordinates generated from it, and starting
+coordinates from an optimized structure. Never infer charge, radical state or
+ground-state spin solely from the molecule's name. Resolve consequential identity
+ambiguities with the user; ask for a file only when these available routes are
+exhausted or the user prefers to supply one. Geometry preparation does not run
+TB/DFT, submit a job or publish to openBIS.
+
 # Brand-new molecules: SMILES, CDXML, skills and literature
 
 The user can define the investigation scope. "This is a brand-new molecule" or
@@ -70,11 +120,12 @@ quantum-chemistry geometry optimization.
 
 For the handoff to ORCA, the user can store the reviewed structure and select it
 in ORCA's AiiDA structures tab. If its UUID is known, use orca_load_structure
-in the ORCA chat to load it with provenance. Alternatively, download Extended
-XYZ and upload it in ORCA's File / XYZ tab; that transfers geometry and cell,
-not the linked source-document provenance. The editor itself has no embedded
-assistant, so do not tell the user to press Continue there or claim an automatic
-transfer into an ORCA draft.
+in the ORCA chat to load it with provenance. Alternatively, import complete
+XYZ/extXYZ content with `orca_import_structure`, or upload the file in ORCA's
+File / XYZ tab; that transfers geometry and cell,
+not the linked source-document provenance. The current Surfaces editor embeds
+the shared assistant, with its own declared tools. Continuing the conversation
+does not automatically transfer a structure into an ORCA draft.
 
 The chat accepts image attachments through drop, paste or Browse images. Inspect
 the actual image, then describe the interpreted molecule and any uncertainty.
@@ -95,8 +146,10 @@ submit a calculation.
 In Home, use list_apps and open_app to find the suitable app; for ORCA, carry the
 conversation with its image and ask the user to press Continue there. Do not
 pretend Home has modified an ORCA form before it has opened. If an exact graph
-is available as CDXML, direct the user to the existing CDXML importer/editor;
-there is no tool for uploading or editing CDXML inside chat yet.
+is available as CDXML, use the active app's declared importer tools. PythTB,
+Surfaces and Nanoribbons can consume supplied CDXML text or the existing GUI
+upload, inspect drawing selection/options, and create the model. Read the current
+tool schemas and app guide; Home itself has no structure form.
 
 Original images are stored with the local conversation and deleted with it.
 ORCA's existing reviewed import records the interpreted SMILES source in AiiDA;
@@ -109,7 +162,43 @@ methodological analogues; literature work need not seek an exact geometry match.
 Explain why a proposed comparison is relevant. Doublet/quartet is an example for
 appropriate systems, not a default pair for every molecule.
 
-The current embedded assistant has no web/literature-search tool and no direct
-connection to a separate assistant chat. Distinguish retrieved local guidance or
-user-provided excerpts from a fresh literature search. State the limitation
-instead of inventing references or claiming to have consulted another agent.
+The ChatGPT sign-in provider enables native web/literature search. Use it for
+needed public evidence and cite exact links. Other providers only have the tools
+actually exposed to them; explain a missing web capability without pretending
+to search. No provider has a direct connection to a separate assistant chat.
+Distinguish local guidance or supplied excerpts from a fresh literature search.
+
+
+# Other scientific apps and openBIS
+
+Read the installed app guide catalog for PythTB, Model Hamiltonians, Surfaces,
+Nanoribbons and the separate QE post-processing app. app_get_state and app_update_draft cover their declared visible
+fields, with stale-edit protection. Surfaces/Nanoribbons include declared nested
+physics, resource and geometry-editor sections. Use field labels and current
+option values, then re-read after rebuilding a section. app_prepare_action invokes
+declared draft/apply controls. Model Hamiltonians supports graph text application,
+chain/graph transfers and DMRG controls. PythTB/Model solvers and Surfaces/Nanoribbons/
+model-chain submission buttons have reviewed execution tools where registered;
+the user's execution button is still required. Local PythTB/Model export preparation records
+already-computed results and opens the shared review form; only Export publishes.
+The aiidalab-qe host is excluded from this integration.
+
+The optional openBIS domain bridge adapts Fabio's typed material and relationship
+queries. Use openbis_search_materials and openbis_relationships when present,
+follow candidate pagination and report graph truncation/missing-link limits.
+Its legacy chatbot remains accessible while vector-document retrieval and archive
+import are not yet migrated. Archive import and publication use the existing GUI.
+For ORCA hardware workflows consult orca.quantum-energy and the actual stage
+controls; simulator/preparation evidence does not establish QPU execution.
+
+
+# Shared capabilities, app-specific inputs
+
+The same assistant service and provider capabilities apply across integrated
+apps. `search_structures` is shared, alongside calculation search, openBIS queries,
+images, guides and provider web search. Use app import/edit tools to carry a found
+input into the form. For Model Hamiltonians use graph/Hamiltonian text and declared
+apply controls. For qe-postprocess use an existing QE source and its unfolding and
+plot controls; this is separate from the excluded aiidalab-qe host. Read the live
+registry before trusting an old conversation's claim that a tool is missing.
+The maintained capability table in docs/agents/README.md records exact boundaries.

@@ -1,17 +1,69 @@
 """Fresh, app-owned workflow guidance shared by every chat provider."""
 
 import hashlib
+import json
+import os
 import re
 from importlib.metadata import entry_points
+from pathlib import Path
 
 from .tools import object_schema
 
 GROUP = "aiidalab_assistant.workflow_guides"
 
 
+def manifest_guides():
+    """Read declared resources in notebook apps without importing their code."""
+    from aiidalab.config import AIIDALAB_APPS
+
+    root = Path(os.environ.get("AIIDALAB_ASSISTANT_APPS", AIIDALAB_APPS))
+    if not root.is_dir():
+        return []
+    guides = []
+    for manifest in sorted(root.glob("*/assistant.json")):
+        app = manifest.parent.name
+        try:
+            declarations = json.loads(manifest.read_text()).get("workflow_guides", [])
+            if not isinstance(declarations, list) or len(declarations) > 10:
+                raise ValueError("Invalid workflow guide manifest")
+            for item in declarations:
+                path = (manifest.parent / item["path"]).resolve()
+                if (
+                    not path.is_relative_to(manifest.parent.resolve())
+                    or path.suffix != ".md"
+                ):
+                    raise ValueError("Guide must be a Markdown resource inside its app")
+                if path.stat().st_size > 100000:
+                    raise ValueError("Guide exceeds the resource size limit")
+                content = path.read_text()
+                if not content.strip() or not item.get("id") or not item.get("title"):
+                    raise ValueError("Guide needs nonempty id, title and text")
+                topics = item.get("topics", [])
+                if not isinstance(topics, list) or not all(
+                    isinstance(t, str) for t in topics
+                ):
+                    raise ValueError("Guide topics must be strings")
+                guides.append(
+                    {
+                        "id": item["id"],
+                        "title": item["title"],
+                        "topics": topics,
+                        "app": app,
+                        "source": f"{app}/{item['path']}",
+                        "text": content,
+                        "sha256": hashlib.sha256(content.encode()).hexdigest(),
+                    }
+                )
+        except (OSError, ValueError, KeyError, TypeError):
+            guides.append(
+                {"app": app, "error": f"Cannot load {app} workflow guide manifest"}
+            )
+    return guides
+
+
 def installed_guides():
     """Read plain resources on demand; never retain app/ORM state."""
-    guides = []
+    guides = manifest_guides()
     for entry in entry_points(group=GROUP):
         try:
             items = entry.load()()

@@ -95,6 +95,71 @@ def test_login_timeout_and_closed_service():
         client.wait_for_login("mine")
 
 
+def test_native_web_search_is_scoped_and_audited_without_an_import():
+    client = disconnected_client()
+    requests, audit, progress = [], [], []
+
+    def request(method, params):
+        requests.append((method, params))
+        if method == "thread/start":
+            return {"thread": {"id": "thread"}, "model": params["model"]}
+        return {"turn": {"id": "turn"}}
+
+    client.request = request
+    client._send = lambda _: pytest.fail("Native web search is not a dynamic app call")
+    item = {
+        "id": "search1",
+        "type": "webSearch",
+        "query": "Clar goblet coordinates",
+        "action": {"type": "search", "query": "Clar goblet coordinates"},
+    }
+    # Only this turn's search belongs in its audit/progress.
+    for method, thread in [
+        ("item/completed", "other-thread"),
+        ("item/started", "thread"),
+        ("item/completed", "thread"),
+    ]:
+        client._route({"method": method, "params": {"threadId": thread, "item": item}})
+    client._route(
+        {
+            "method": "item/completed",
+            "params": {
+                "threadId": "thread",
+                "item": {
+                    "type": "agentMessage",
+                    "phase": "final_answer",
+                    "text": "Found a source. No geometry has been imported.",
+                },
+            },
+        }
+    )
+    client._route(
+        {
+            "method": "turn/completed",
+            "params": {
+                "threadId": "thread",
+                "turn": {"id": "turn", "status": "completed"},
+            },
+        }
+    )
+    registry = ToolRegistry(lambda *args: audit.append(args))
+    result = client.answer(
+        "App instructions", [], registry, "selected-model", progress=progress.append
+    )
+    options = requests[0][1]
+    assert options["config"]["web_search"] == "live"
+    assert options["config"]["features.multi_agent"] is False
+    assert options["environments"] == []
+    assert options["sandbox"] == "read-only"
+    assert options["approvalPolicy"] == "never"
+    assert options["allowProviderModelFallback"] is False
+    assert len(audit) == 1 and audit[0][0] == "web_search"
+    assert audit[0][1]["query"] == "Clar goblet coordinates"
+    assert audit[0][2]["status"] == "completed"
+    assert progress == ["Searching the web"]
+    assert "No geometry has been imported" in result["text"]
+
+
 def test_existing_login_is_reused_and_api_fields_are_hidden(tmp_path, monkeypatch):
     panel = AssistantPanel(store=SessionStore(tmp_path), autoconnect=False)
     client = disconnected_client()

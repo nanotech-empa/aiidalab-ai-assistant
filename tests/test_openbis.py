@@ -365,3 +365,46 @@ def test_gui_route_never_creates_records_or_claims_prefill(tmp_path, monkeypatch
     assert result["prefilled"] is False
     assert "error" in registry.call("openbis_open_gui", {"workflow": "../../bad"})
     assert "error" in registry.call("openbis_search", {"limit": 100000})
+
+
+def test_raw_mixed_records_keep_multivalues_without_dataframe():
+    from aiidalab_ai_assistant.openbis import _records
+
+    raw = {
+        "objects": [
+            {
+                "permId": {"permId": "one"},
+                "identifier": {"identifier": "/S/ONE"},
+                "type": {"code": "SUBSTANCE"},
+                "properties": {"MOLECULES": ["m1", "m2"]},
+                "parents": [{"identifier": {"identifier": "/S/PARENT"}}],
+            },
+            {
+                "permId": {"permId": "two"},
+                "type": {"code": "CHARGE_ANALYSIS"},
+                "properties": {"METHOD_FAMILY": "DMRG", "API_TOKEN": "secret"},
+            },
+        ]
+    }
+    rows = _records(raw)
+    assert rows[0]["MOLECULES"] == ["m1", "m2"]
+    assert rows[0]["parents"] == ["/S/PARENT"]
+    assert rows[1]["type"] == "CHARGE_ANALYSIS" and "API_TOKEN" not in rows[1]
+
+
+def test_raw_record_activity_metadata_is_preserved():
+    from aiidalab_ai_assistant.openbis import _records
+
+    row = _records(
+        {
+            "objects": [
+                {
+                    "permId": {"permId": "test"},
+                    "modifier": {"userId": "test-person"},
+                    "modificationDate": 0,
+                }
+            ]
+        }
+    )[0]
+    assert row["modifier"] == "test-person"
+    assert row["modificationDate"] == "1970-01-01T00:00:00+00:00"

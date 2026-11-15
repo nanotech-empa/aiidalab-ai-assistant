@@ -196,7 +196,21 @@ def discover_apps(apps_root=None):
 
 
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
+    from .structures import search_structures
+
     string = {"type": "string"}
+    registry.add(
+        "search_structures",
+        "Search AiiDA StructureData/CifData by label/description in any app. "
+        "Paginated UUID results; empty query lists newest. This is not a chemical "
+        "identity search. Use the destination app's importer to load a result.",
+        object_schema({
+            "query": {"type": "string", "maxLength": 200},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            "offset": {"type": "integer", "minimum": 0},
+        }),
+        search_structures,
+    )
     registry.add(
         "search_calculations",
         (
