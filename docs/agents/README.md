@@ -109,3 +109,44 @@ bindings to real visible controls. Check field edits, draft actions, stale-edit
 rejection and reviewed execution with disposable storage and sentinel actions.
 Verify through the canonical app page that the chat edits the real form. Keep
 imported source content/provenance, units, indexing and scientific meaning intact.
+
+
+## Researcher-level support and interrupted calculations
+
+Assume a researcher familiar with physics/chemistry and AiiDAlab, who may not
+know AiiDA terminology or the requested method's details. Lead with the physical
+or practical consequence, then the evidence and next useful step. Explain a
+workflow/CalcJob as the overall calculation and its individual steps when needed;
+avoid teaching software internals as a prerequisite for help.
+
+Use `inspect_process` on the selected calculation or a UUID found through
+`search_calculations`. It returns a fresh, bounded database snapshot including
+paused children, actual computer, stored scheduler identity/state, checkpoint
+availability and dated recent errors. Start with the default limits (8 processes,
+3 logs each); optional maxima are 16 processes and 8 logs. Follow truncation or inspect a named child
+before claiming the whole workflow is diagnosed. Error families are observations,
+not proof of root cause: SSH banner errors do not establish expired credentials.
+Historical errors on a finished result do not establish a current block. Stored
+scheduler state is explicitly not a live scheduler query.
+
+For Daint authentication rejection, ask the user to renew their CSCS credentials
+in the AiiDAlab environment used by the background worker. The current
+[CSCS SSH guide](https://docs.cscs.ch/access/ssh/) links the account dashboard and
+supported renewal procedure; verify its current SSH instructions when giving
+concrete steps. Never request passwords, private keys or MFA codes in chat, and
+do not rewrite SSH configuration or try alternate identities as a shortcut.
+
+After renewal, `check_computer_connection` can open the existing configured AiiDA
+transport once with a 45-second timeout. It runs no remote commands and changes
+no files, keys, agents or processes. A successful check establishes connection /
+authentication, not file-transfer or scheduler readiness. Do not repeat a known
+expired-credential attempt or probe unrelated computers for a hypothetical case.
+
+Re-inspect the original process and its scheduler identity, then use the existing
+reviewed `control_process` play action for that exact paused process when the
+user requests recovery. Resume is distinct from a new scientific submission.
+A remote calculation can keep running while monitoring/retrieval is interrupted;
+never resubmit or resume unrelated jobs to make an error disappear. Inspect fresh
+progress before calling recovery successful; terminal failed jobs need their
+app's supported restart path, not Play. Hypothetical cases receive an explanation,
+not actions against the last real calculation discussed.

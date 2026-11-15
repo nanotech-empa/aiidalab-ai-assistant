@@ -49,6 +49,20 @@ def test_action_review_consumed_once_and_schema_enforced():
     assert calls == [2]
 
 
+def test_invalid_diagnostic_limit_is_concise_and_does_not_execute():
+    registry = ToolRegistry()
+    registry.add(
+        "inspect",
+        "Inspect",
+        object_schema({"max_nodes": {"type": "integer", "maximum": 16}}),
+        lambda **kwargs: pytest.fail("Invalid tool arguments must not execute"),
+    )
+    result = registry.call("inspect", {"max_nodes": 30})
+    assert result["error"] == "inspect: max_nodes: 30 is greater than the maximum of 16"
+    assert result["error_type"] == "ValidationError"
+    assert not registry.pending
+
+
 @pytest.mark.parametrize(
     "args",
     [

@@ -56,3 +56,22 @@ and checks without inventing app inputs.
 Include timestamp and timezone, affected-user scope, versions, process UUID and class,
 process tree and report tail, daemon/status output, free-space summary, remote computer
 and scheduler ID, and exact earlier actions and outcomes. Remove identities and secrets.
+
+
+## Current shared diagnostic tools (2026-11-15)
+
+`inspect_process` reads fresh AiiDA state and bounded children/log tails. It exposes
+pause state, actual computer, checkpoint availability, stored scheduler identity
+and dated error families without changing jobs. Follow truncation and distinguish
+historical errors from a current blockage. Authentication rejection, hostname
+resolution failure and SSH banner timeout are different observations. An expired
+CSCS credential is a plausible authentication cause, not proof from a generic SSH
+error. Use current official [CSCS SSH guidance](https://docs.cscs.ch/access/ssh/)
+for renewal in the environment used by AiiDA; never collect secrets in chat.
+
+`check_computer_connection` tries the existing configured transport once, with a
+45-second timeout and no remote commands or writes. Use it for requested current
+diagnosis or after credential renewal, not hypothetical cases or repeated known
+expiry. It does not test the scheduler or transfer files. Resume only the original
+paused process through the reviewed action and verify progress; preserve job and
+input identities. Never turn a failed transport step into a new calculation.
