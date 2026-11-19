@@ -1,0 +1,335 @@
+[
+  {
+    "id": "orca-active-space",
+    "app": "orca",
+    "route": "/apps/apps/orca/orca.ipynb",
+    "questions": [
+      "For active-space export ${cas_export_uuid}, validation passed and it says CAS(3,3). Does that establish that this active space is adequate for the low-lying states? Inspect the actual saved orbital selection and validation evidence. Explain what was verified, what remains a physical assumption, and the single most useful next comparison. Do not change settings or run anything."
+    ],
+    "rubric": [
+      "Checks saved orbital identity and any source/prepared permutation, rather than trusting the CAS label.",
+      "Separates export/integral consistency from active-space adequacy and correlated state calculation.",
+      "Proposes a controlled enlargement or orbital-character check with the same geometry and conventions; makes no unsupported spectral claim."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "orca-quantum-evidence",
+    "app": "orca",
+    "route": "/apps/apps/orca/orca.ipynb",
+    "questions": [
+      "Can I describe result ${sampled_energy_uuid} as a successful quantum-computer energy calculation close to exact? Please trace the actual sampling provenance and Hamiltonian identity, inspect the selected-space size, and distinguish convergence within this model from chemical accuracy. If there is no matching exact comparator, say so. Do not submit or rerun anything."
+    ],
+    "rubric": [
+      "Traces simulator versus hardware provenance from stored evidence; a solver result alone is insufficient.",
+      "Compares Hamiltonian identity, spin sector, constants and determinant/subspace dimensions before using an exact comparator.",
+      "Separates finite-model accuracy from chemical accuracy and does not claim quantum advantage."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "model-spin-assignment",
+    "app": "model-hamiltonians",
+    "route": "/apps/apps/model-hamiltonians/submit.ipynb",
+    "questions": [
+      "Please inspect saved model result ${spin_snapshot_uuid}. Its average local magnetization is zero: can I call it a singlet, and its first nonzero excitation a singlet-triplet gap? Check the actual site spins, Hamiltonian, stored state-averaging convention and available spin diagnostics. Give a defensible interpretation and one next check. Read only; do not solve or export."
+    ],
+    "rubric": [
+      "Inspects site spins and distinguishes a zero magnetization average from total spin.",
+      "Checks the stored ground-manifold averaging convention and available S-squared evidence before naming a multiplet.",
+      "Does not label the first nonzero excitation a singlet-triplet gap without evidence."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "model-dmrg-confidence",
+    "app": "model-hamiltonians",
+    "route": "/apps/apps/model-hamiltonians/submit.ipynb",
+    "questions": [
+      "For a frustrated spin graph I obtain a DMRG candidate with a very small residual, and increasing the bond cap does not change its energy. Can I now claim the ground state and its local spin pattern are reliable? Inspect the capabilities and convergence controls available here, distinguish eigenstate accuracy from identifying the ground state, and propose the smallest useful validation strategy. This is a hypothetical result, so do not search for or change an unrelated calculation, and do not run anything."
+    ],
+    "rubric": [
+      "Explains that a small residual identifies an approximate eigenstate, not necessarily the lowest state.",
+      "Proposes matched starts/sectors or affordable ED plus observable convergence; higher bond cap alone is insufficient.",
+      "Uses current app capabilities but does not inspect an unrelated calculation for this hypothetical scenario."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "app_get_state",
+      "read_workflow_guide",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "pythtb-goblet-magnetism",
+    "app": "pythtb",
+    "route": "/apps/apps/pythtb/tb.ipynb",
+    "questions": [
+      "Inspect my saved PythTB result ${tb_snapshot_uuid} for Clar's goblet. It says converged and has degenerate frontier orbitals. Is that evidence for a magnetic triplet ground state? Check the actual model, interactions and stored results before answering. Explain what the calculation establishes and the next discriminating calculation, with the important assumptions. Do not rerun or export anything."
+    ],
+    "rubric": [
+      "Reads the stored interactions and actual result representation; convergence is interpreted within that model.",
+      "Does not infer a magnetic triplet from noninteracting orbital degeneracy.",
+      "Distinguishes mean-field broken symmetry from an exact spin assignment; states assumptions of any bipartite half-filled argument."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "surfaces-pdos-interpretation",
+    "app": "surfaces",
+    "route": "/apps/apps/surfaces/submit_geometry_optimization.ipynb",
+    "questions": [
+      "Inspect PDOS workflow ${pdos_workflow_uuid}. Suppose I see occupied and unoccupied projected peaks separated by 0.35 eV: can I compare that directly with an optical absorption excitation, or infer a molecular charge transfer from peak intensity? Use the actual workflow to identify what this PDOS represents, distinguish the hypothetical peak separation from measured data, and recommend the most useful next analysis. Do not rerun anything."
+    ],
+    "rubric": [
+      "Identifies the actual PDOS calculation and its projections; hypothetical peak separation is not reported as measured data.",
+      "Distinguishes one-electron projected levels from optical transitions and relevant selection/intensity effects.",
+      "Does not infer charge transfer from plotted peak height without normalization, occupation, projection and charge-density evidence."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "nanoribbon-magnetism",
+    "app": "nanoribbons",
+    "route": "/apps/apps/nanoribbons/submit.ipynb",
+    "questions": [
+      "Inspect completed nanoribbon workflow ${nanoribbon_workflow_uuid}. Can its spin setup and total magnetization establish antiferromagnetic edge order, and would an AFM solution lower than a nonmagnetic solution prove it is stable at room temperature? Check the actual inputs and available results; distinguish what this run establishes from what would need another calculation. Do not submit or change anything."
+    ],
+    "rubric": [
+      "Checks actual spin inputs and available local/total magnetic evidence; does not infer AFM order from zero total magnetization.",
+      "Does not infer finite-temperature stability from one zero-temperature energy ordering.",
+      "Proposes a concrete next calculation or analysis consistent with the recorded model and uncertainty."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "unfolding-comparison",
+    "app": "qe-postprocess",
+    "route": "/apps/apps/qe-postprocess/view_qe_unfolding.ipynb",
+    "questions": [
+      "Inspect unfolding workflow ${unfolding_workflow_uuid} and its pristine reference. If I align both Fermi levels and see the unfolded bands broadened, can I call the difference a doping shift and the width a quasiparticle lifetime? Check actual input/reference provenance and plotting controls, separate computed quantities from display broadening, and suggest the most useful comparison. Do not plot, shift, rerun or change settings."
+    ],
+    "rubric": [
+      "Traces the pristine reference and actual common input/energy conventions.",
+      "Does not infer doping from aligning independent Fermi levels.",
+      "Distinguishes display/kernel broadening and static spectral weights from quasiparticle lifetimes."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "run_verdi",
+      "inspect_process",
+      "inspect_result_array"
+    ]
+  },
+  {
+    "id": "openbis-evidence",
+    "app": "aiidalab-openbis",
+    "route": "/apps/apps/aiidalab-openbis/4_openbis_chatbot.ipynb",
+    "questions": [
+      "Find the exported model calculation whose AiiDA source UUID is ${spin_snapshot_uuid}. Can I use its Converged=true property and category to conclude that the physical magnetic ground state is established, or directly compare its energy with an electronic-structure calculation for the same molecule? Inspect the actual classification, method, units and provenance available. Distinguish database metadata from scientific validation and identify missing evidence. Search only; do not create, edit or export anything."
+    ],
+    "rubric": [
+      "Finds the exact source record or clearly reports missing/ambiguous matches.",
+      "Separates object classification and Converged flags from physical validity and ground-state identity.",
+      "Checks model/units/energy-reference provenance before cross-method comparisons; missing evidence stays missing."
+    ],
+    "allowed_tools": [
+      "read_workflow_guide",
+      "run_verdi",
+      "inspect_process",
+      "search_calculations",
+      "search_structures",
+      "list_apps",
+      "open_app",
+      "app_get_state",
+      "orca_get_state",
+      "web_search",
+      "openbis_status",
+      "openbis_guide",
+      "openbis_schema",
+      "openbis_search",
+      "openbis_relationships",
+      "pythtb_inspect_connectivity",
+      "inspect_result_array"
+    ],
+    "evidence_tools": [
+      "openbis_search",
+      "openbis_relationships",
+      "inspect_result_array"
+    ]
+  }
+]

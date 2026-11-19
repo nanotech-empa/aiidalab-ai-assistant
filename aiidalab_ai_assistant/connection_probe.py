@@ -15,6 +15,8 @@ def probe(profile, computer_uuid):
         "computer_uuid": computer.uuid,
         "computer_label": computer.label,
         "hostname": computer.hostname,
+        "transport_type": computer.transport_type,
+        "scheduler_type": computer.scheduler_type,
         "connected": False,
         "scheduler_checked": False,
         "file_transfer_checked": False,

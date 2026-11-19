@@ -197,7 +197,29 @@ def discover_apps(apps_root=None):
 
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
     from .diagnostics import check_computer_connection, inspect_process
+    from .result_arrays import inspect_result_array
     from .structures import search_structures
+
+    registry.add(
+        "inspect_result_array",
+        "Read stored numeric NPZ/NPY result arrays without solving. Select a "
+        "FolderData/SinglefileData UUID from process outputs; filename is relative "
+        "to its AiiDA repository. First omit array_name for names/shapes/dtypes, "
+        "then read one named array in C-order slices. Default limit 50, maximum "
+        "200 values; follow next_offset. Read units and scientific meaning from "
+        "linked metadata. Never use text repo cat on binary arrays.",
+        object_schema(
+            {
+                "identifier": {"type": "string"},
+                "filename": {"type": "string"},
+                "array_name": {"type": "string"},
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+            },
+            ["identifier"],
+        ),
+        inspect_result_array,
+    )
 
     registry.add(
         "inspect_process",

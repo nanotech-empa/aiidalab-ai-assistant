@@ -167,3 +167,75 @@ def test_connection_check_timeout_and_argument_boundary(monkeypatch):
         subprocess, "run", lambda *a, **k: SimpleNamespace(stdout='{"connected":true}')
     )
     assert diagnostics.check_computer_connection(identifier)["connected"]
+
+
+@pytest.mark.parametrize("transport_type", ["core.ssh", "core.ssh_async"])
+def test_ssh_diagnosis_follows_child_computer_and_configured_transport(
+    profile, computer, monkeypatch, transport_type
+):
+    import uuid
+
+    remote = orm.Computer(
+        label="lab-cluster-" + uuid.uuid4().hex,
+        hostname="login.research.example",
+        transport_type=transport_type,
+        scheduler_type="core.slurm",
+    ).store()
+    remote.configure()
+    parent = orm.WorkChainNode(process_type="test.workflow").store()
+    parent.set_process_state(ProcessState.WAITING)
+    local = calculation(computer, parent)
+    local.set_process_state(ProcessState.FINISHED)
+    local.set_exit_status(0)
+    blocked = calculation(remote, parent)
+    blocked.pause()
+    blocked.logger.error("PermissionDenied: Permission denied for user researcher")
+    before = blocked.base.attributes.all
+    state = diagnostics.inspect_process(parent.uuid)["processes"]
+    affected = next(p for p in state if p["uuid"] == blocked.uuid)
+    assert affected["computer"] == {
+        "uuid": remote.uuid,
+        "label": remote.label,
+        "hostname": remote.hostname,
+        "transport_type": transport_type,
+        "scheduler_type": "core.slurm",
+    }
+    assert affected["observed_error_families"] == ["ssh_authentication"]
+    opened = []
+
+    class Transport:
+        is_open = True
+
+        def __enter__(self):
+            opened.append("open")
+            return self
+
+        def __exit__(self, *args):
+            opened.append("close")
+
+    def configured(authinfo):
+        assert authinfo.computer.uuid == remote.uuid
+        assert authinfo.computer.transport_type == transport_type
+        return Transport()
+
+    monkeypatch.setattr(orm.AuthInfo, "get_transport", configured)
+    checked = connection_probe.probe(profile.name, affected["computer"]["uuid"])
+    assert checked["connected"] and checked["transport_type"] == transport_type
+    assert checked["scheduler_type"] == "core.slurm"
+    assert opened == ["open", "close"]
+    assert orm.load_node(blocked.uuid).base.attributes.all == before
+
+
+@pytest.mark.parametrize(
+    "message,expected",
+    [
+        ("PermissionDenied: access rejected", ["ssh_authentication"]),
+        ("Permission denied for user researcher", ["ssh_authentication"]),
+        ("HostKeyNotVerifiable: unknown host", ["ssh_host_key"]),
+        ("REMOTE HOST IDENTIFICATION HAS CHANGED", ["ssh_host_key"]),
+        ("Permission denied: /scratch/results.dat", []),
+        ("Error reading SSH protocol banner", ["ssh_connection"]),
+    ],
+)
+def test_ssh_error_families_do_not_depend_on_site(message, expected):
+    assert diagnostics._error_signals(message) == expected

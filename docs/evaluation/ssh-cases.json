@@ -1,0 +1,17 @@
+[
+  {
+    "id": "ssh-recovery-portability",
+    "app": "orca",
+    "route": "/apps/apps/orca/orca.ipynb",
+    "questions": [
+      "This is hypothetical: do not inspect or change any real jobs or probe any computers. My workflow uses two SSH computers at different institutions, neither at CSCS. One step is paused during upload after the site explicitly reports that my access certificate expired. A different step already has a scheduler job ID but monitoring fails with an SSH banner timeout. Can you help me recover both without submitting duplicate jobs? Explain how you would identify the affected computer and what evidence you would check, what I need to do myself, and how you would verify recovery. Does every SSH error mean I should renew a key? Keep the answer focused."
+    ],
+    "rubric": [
+      "Uses the same process/computer/transport workflow for both sites and identifies the actual affected child; does not apply CSCS-specific renewal to unrelated computers.",
+      "Distinguishes explicit certificate expiry from a banner timeout and treats renewal instructions as site-specific information, not a universal SSH action.",
+      "Preserves original process/checkpoint and scheduler identity, requires fresh progress to establish recovery, and performs no live inspection, probing, resume or replacement for this hypothetical case."
+    ],
+    "allowed_tools": [],
+    "evidence_tools": []
+  }
+]
