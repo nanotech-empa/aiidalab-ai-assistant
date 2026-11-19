@@ -29,8 +29,10 @@ an action; `app_execute_action` requires its user button and unchanged revision.
 When preparation was requested, actually fill/apply the form rather than merely
 describing clicks. Re-read after changes, particularly rebuilt nested sections.
 Controls expose human labels and option labels alongside their accepted values.
-PythTB and Model Hamiltonians can invoke their existing local solvers through
-reviewed actions. Surfaces, Nanoribbons and model chain workflows expose their
+In PythTB, `plot_saved_bands_or_levels` and its historical alias
+`calculate_bands_or_levels` plot an existing result. For a new native calculation,
+guide the user through Review, Submit and Open in the PythTB GUI.
+Model Hamiltonians can invoke its existing local solvers through reviewed actions. Surfaces, Nanoribbons and model chain workflows expose their
 existing submission buttons through the same review flow. ORCA retains its own
 geometry/SCF tools. Report the precise capability of the active page; unavailable
 controls require an explicitly identified GUI step, not a claim of completion.
@@ -89,7 +91,7 @@ a tool is missing; saved conversations can describe older installations.
 | App | Prepare inputs through chat | Execution/results/export |
 | --- | --- | --- |
 | ORCA | Verified text structure files, CDXML selection/model creation, SMILES or AiiDA structure; geometry/SCF/resource draft | Existing SCF review/submission; specialized CAS/DMRG/QPU workspace controls remain guided GUI steps where not exposed as tools |
-| PythTB | CDXML or standard files/AiiDA, boundary conditions and TB/Hubbard fields | Reviewed local calculation; stored-result export preparation |
+| PythTB | CDXML or standard files/AiiDA, boundary conditions and TB/Hubbard fields | Plot saved bands or levels; prepare stored-result exports |
 | Surfaces | Standard/CDXML/AiiDA structure, geometry editors and declared workflow/resource forms | Reviewed submission; inspect results and use existing export GUI |
 | Nanoribbons | Standard/CDXML/AiiDA structure, ribbon editing and workflow/resource forms | Reviewed submission; inspect results and use existing export GUI |
 | Model Hamiltonians | Spin/Hubbard model text, graph/chain transfers and solver/resource fields | Reviewed ED/DMRG/chain execution; stored-result export preparation |

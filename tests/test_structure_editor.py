@@ -263,3 +263,29 @@ def test_explicit_pair_direction_and_raw_native_option(draft):
         orient_hydrogen_pair=False,
     )
     assert result["group_orientation"]["source"] == "native template"
+
+
+@pytest.mark.parametrize("stage", ["apply", "undo"])
+@pytest.mark.parametrize("field", ["constraints", "magmoms", "info"])
+def test_newer_structure_metadata_survives_stale_edit(draft, stage, field):
+    from ase.constraints import FixAtoms
+    from ase.io.jsonio import encode
+
+    state, _, tools = draft
+    result = preview(tools, "replace_element", [2], element="F")
+    if stage == "undo":
+        apply(tools, result)
+    atoms = state["atoms"]
+    if field == "constraints":
+        atoms.set_constraint(FixAtoms(indices=[0]))
+    elif field == "magmoms":
+        atoms.set_initial_magnetic_moments([1, 0, 0, 0, 0])
+    else:
+        atoms.info["note"] = "manual edit"
+    current = encode(atoms)
+    with pytest.raises(ValueError):
+        if stage == "apply":
+            apply(tools, result)
+        else:
+            tools.undo(tools.inspect()["revision"])
+    assert encode(state["atoms"]) == current
