@@ -58,3 +58,23 @@ def test_context_rejects_live_objects_and_nonfinite_values():
         FormAdapter(
             "test", lambda: {}, context=lambda: {"energy": float("nan")}
         ).context()
+
+
+
+def test_unbounded_widget_limits_do_not_prevent_chat_initialization():
+    import json
+    import math
+
+    import ipywidgets as ipw
+
+    field = ipw.BoundedFloatText(value=1.0, min=-math.inf, max=math.inf)
+    adapter = FormAdapter("test", lambda: {"unbounded": field})
+    state = adapter.context()
+    assert "min" not in state["controls"]["unbounded"]
+    assert "max" not in state["controls"]["unbounded"]
+    json.dumps(state, allow_nan=False)
+    adapter.update(state["revision"], {"unbounded": 2.0})
+    assert field.value == 2.0
+    with pytest.raises(ValueError, match="finite"):
+        adapter.update(adapter.context()["revision"], {"unbounded": math.inf})
+    assert field.value == 2.0
