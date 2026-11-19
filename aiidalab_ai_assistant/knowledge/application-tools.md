@@ -177,7 +177,9 @@ fields, with stale-edit protection. Surfaces/Nanoribbons include declared nested
 physics, resource and geometry-editor sections. Use field labels and current
 option values, then re-read after rebuilding a section. app_prepare_action invokes
 declared draft/apply controls. Model Hamiltonians supports graph text application,
-chain/graph transfers and DMRG controls. PythTB/Model solvers and Surfaces/Nanoribbons/
+chain/graph transfers and DMRG controls. PythTB plots saved results with plot_saved_bands_or_levels or its historical
+alias calculate_bands_or_levels. For a new calculation, guide the user through Review,
+Submit and Open in the native PythTB GUI. Model solvers and Surfaces/Nanoribbons/
 model-chain submission buttons have reviewed execution tools where registered;
 the user's execution button is still required. Local PythTB/Model export preparation records
 already-computed results and opens the shared review form; only Export publishes.

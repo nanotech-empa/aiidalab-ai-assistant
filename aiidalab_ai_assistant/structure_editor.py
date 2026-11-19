@@ -122,11 +122,13 @@ class StructureEditorTools:
         return atoms.copy()
 
     def _revision(self):
+        from ase.io.jsonio import encode
+
         return hashlib.sha256(
             json.dumps(
                 {
                     "host": self.adapter._state()["revision"],
-                    "geometry": atoms_context(self.get_atoms()),
+                    "structure": encode(self.get_atoms()),
                     "selection": list(self.get_selection()),
                 },
                 sort_keys=True,
