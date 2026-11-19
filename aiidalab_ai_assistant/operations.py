@@ -198,7 +198,19 @@ def discover_apps(apps_root=None):
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
     from .diagnostics import check_computer_connection, inspect_process
     from .result_arrays import inspect_result_array
+    from .structure_editor import read_structure_editor_guide
     from .structures import search_structures
+
+    registry.add(
+        "structure_editor_guide",
+        (
+            "Read the shared native structure-editor guide: rotation, "
+            "elements, CH2/CH3 and hydrogenation, orientation, previews"
+            " and undo."
+        ),
+        object_schema(),
+        read_structure_editor_guide,
+    )
 
     registry.add(
         "inspect_result_array",

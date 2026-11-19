@@ -247,6 +247,15 @@ class StructureTools:
     def register(self, registry, adapter):
         cdxml, importers = self.cdxml, self.importers
         self.adapter = adapter
+        from .structure_editor import StructureEditorTools
+
+        self.editor_tools = StructureEditorTools(
+            adapter,
+            lambda: self.selector.structure,
+            lambda atoms: setattr(self.selector, "structure", atoms),
+            lambda: getattr(self.selector.viewer, "selection", ()),
+        )
+        self.editor_tools.register(registry)
         revision = {"expected_revision": {"type": "string"}}
 
         def add(name, description, properties, required, handler):
