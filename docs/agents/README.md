@@ -172,3 +172,23 @@ never resubmit or resume unrelated jobs to make an error disappear. Inspect fres
 progress before calling recovery successful; terminal failed jobs need their
 app's supported restart path, not Play. Hypothetical cases receive an explanation,
 not actions against the last real calculation discussed.
+
+
+## Shared structure-editor help and edits
+
+Read the [common editor guide](../../aiidalab_ai_assistant/knowledge/structure-editor.md)
+(or `structure_editor_guide` in chat). ORCA, PythTB and the Surfaces/Nanoribbons
+structure managers expose the same inspect, preview, apply and undo tools.
+Use them to rotate complete fragments, replace elements, and add atoms/groups
+with explicit site/direction choices. Read actual coordinates and periodic
+neighbors rather than inferring chemistry from a formula. CH -> CH2 adds one H
+to the existing carbon when that is what the user intends. The distinct native
+Methylene =CH2 template is an added carbon group; clarify its bonding meaning.
+
+Keep native template distances and angles. Two-H groups can be oriented rigidly
+with their H-H direction along the local sheet normal (Z for a GNR in XY), or an
+explicit reference. Report the measured attachment distance, orientation source
+and actual changes. Draft edits invalidate the prior review; they run no solver
+and do not choose charge/spin. Missing atomistic editors in abstract-model or
+postprocessing pages are intentional scope boundaries. The canonical manual
+editor keeps its existing controls; chat's preview adds the orientation choice.

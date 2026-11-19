@@ -73,7 +73,12 @@ class FormAdapter:
                 controls[name]["option_labels"] = list(widget._options_labels)
             for key in ("min", "max"):
                 if hasattr(widget, key):
-                    controls[name][key] = plain(getattr(widget, key))
+                    bound = getattr(widget, key)
+                    # Widgets use +/-inf to mean no numeric bound. Those are
+                    # control metadata, not nonfinite scientific input values.
+                    if isinstance(bound, (int, float)) and not math.isfinite(bound):
+                        continue
+                    controls[name][key] = plain(bound)
             if hasattr(widget, "_options_values"):
                 controls[name]["options"] = plain(list(widget._options_values))
         state = plain(
