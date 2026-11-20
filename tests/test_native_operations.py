@@ -26,6 +26,44 @@ class TwoStructures(WorkChain):
         assert self.inputs.sampling.value == 42
 
 
+def test_two_neb_continuations_have_independent_single_use_reviews(
+    profile, monkeypatch
+):
+    from aiida.manage import get_manager
+
+    submitted = []
+
+    def continuation(source, *, reviewed=None):
+        parent = orm.load_node(source)
+        if reviewed is None:
+            return {
+                "source": {"pk": parent.pk, "uuid": str(parent.uuid)},
+                "profile_uuid": str(get_manager().get_profile().uuid),
+                "operation": "continue_neb",
+            }
+        assert reviewed["source"]["pk"] == parent.pk
+        submitted.append(parent.pk)
+        return {"status": "submitted"}
+
+    monkeypatch.setattr("aiidalab_ai_assistant.neb.continuation", continuation)
+    parents = [orm.Int(i).store().pk for i in (1, 2)]
+    registry = ToolRegistry()
+    register_rerun(registry)
+    reviews = [
+        registry.call("review_neb_continuation", {"source": pk}) for pk in parents
+    ]
+    actions = [
+        registry.call("submit_aiida_rerun", {"review_id": r["review_id"]})
+        for r in reviews
+    ]
+    assert not submitted
+    for action in actions:
+        assert registry.approve(action["action_id"])["status"] == "submitted"
+        with pytest.raises(KeyError):
+            registry.approve(action["action_id"])
+    assert submitted == parents
+
+
 @pytest.fixture(scope="module")
 def profile(aiida_config_factory, aiida_profile_factory, tmp_path_factory):  # noqa: F811
     with aiida_config_factory(tmp_path_factory.mktemp("native-rerun")) as config:

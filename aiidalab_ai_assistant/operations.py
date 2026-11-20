@@ -154,6 +154,16 @@ def _run_verdi(arguments):
     }
 
 
+def describe_process_control(identifier, action):
+    from aiida import orm
+
+    profile_name()
+    node = orm.load_node(identifier)
+    if not isinstance(node, orm.ProcessNode):
+        raise ValueError("Select a process.")
+    return {"action": action, "pk": node.pk, "label": node.process_label}
+
+
 def control_process(identifier, action):
     import uuid
 
@@ -166,8 +176,16 @@ def control_process(identifier, action):
     node = orm.load_node(identifier)
     if not isinstance(node, orm.ProcessNode) or node.is_terminated:
         raise ValueError("Select a non-terminated process")
+    pk = node.pk
     del node
-    return _run_verdi(["process", action, identifier])
+    result = _run_verdi(["process", action, identifier])
+    result["pk"] = pk
+    if result["returncode"] == 0:
+        try:
+            result["process_state"] = orm.load_node(identifier).process_state.value
+        except (AttributeError, LookupError):
+            pass
+    return result
 
 
 def discover_apps(apps_root=None):
@@ -341,6 +359,7 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         ),
         control_process,
         action=True,
+        describe=describe_process_control,
     )
     registry.add(
         "list_apps",
@@ -352,7 +371,7 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         lambda: discover_apps(apps_root),
     )
 
-    def open_app(app_id, process_uuid=""):
+    def open_app(app_id, process_uuid="", workflow=""):
         import uuid
 
         apps = {app["id"]: app for app in discover_apps(apps_root)}
@@ -360,7 +379,27 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         if process_uuid:
             process_uuid = str(uuid.UUID(process_uuid))
         notebook = app.get("notebook")
-        if not notebook or "/" in notebook or not notebook.endswith(".ipynb"):
+        pages = app.get("workflow_pages", {})
+        if workflow:
+            if workflow not in pages:
+                raise ValueError(f"Choose a declared workflow from {list(pages)}.")
+            notebook = pages[workflow]["notebook"]
+        elif process_uuid and pages:
+            from aiida import orm
+
+            profile_name()
+            node = orm.load_node(process_uuid)
+            label = getattr(node, "process_label", None)
+            for route in pages.values():
+                if label in route.get("process_labels", []):
+                    notebook = route["notebook"]
+                    break
+        if (
+            not notebook
+            or "/" in notebook
+            or "\\" in notebook
+            or not notebook.endswith(".ipynb")
+        ):
             return {
                 "error": "This app does not declare an assistant notebook entry point."
             }
@@ -391,9 +430,12 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         "open_app",
         (
             "Prepare an app link carrying this conversation and "
-            "optional calculation selection. The user opens the "
+            "optional calculation selection. Choose a declared workflow such as neb "
+            "to open its submission page directly. The user opens the "
             "link."
         ),
-        object_schema({"app_id": string, "process_uuid": string}, ["app_id"]),
+        object_schema(
+            {"app_id": string, "process_uuid": string, "workflow": string}, ["app_id"]
+        ),
         open_app,
     )

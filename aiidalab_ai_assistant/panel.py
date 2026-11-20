@@ -19,7 +19,7 @@ from .image_drop import ImageDrop
 from .images import data_url
 from .openbis import repair_record_url
 from .providers import APIProvider
-from .rendering import render_text
+from .rendering import action_history, action_receipt, action_title, render_text
 from .service import AssistantService
 from .sessions import SessionStore
 
@@ -203,11 +203,11 @@ class AssistantPanel(ipw.VBox):
                 self.guidance_note,
                 self.usage,
                 self.transcript,
+                self.actions,
                 self.status,
                 self.image_drop,
                 self.question,
                 ipw.HBox([self.send, self.stop]),
-                self.actions,
                 self.correction_button,
                 self.correction_output,
             ]
@@ -705,8 +705,22 @@ class AssistantPanel(ipw.VBox):
                 record_links.clear()
 
         history = self.store.history(self.service.session_id)
-        for event in history:
+        evidence, completed = action_history(history)
+        pending_in_turn = []
+        for index, event in enumerate(history):
             if event["role"] == "tool":
+                value = evidence.get(index, {})
+                if value.get("confirmed_action_id"):
+                    chunks.append(
+                        action_receipt(
+                            event["metadata"]["tool"],
+                            event["metadata"]["arguments"],
+                            value["result"],
+                        )
+                    )
+                    continue
+                if value.get("status") == "awaiting_confirmation":
+                    pending_in_turn.append(value.get("action_id"))
                 record_links.extend(openbis_record_links(event))
                 if verbose:
                     chunks.append(
@@ -717,19 +731,16 @@ class AssistantPanel(ipw.VBox):
                         + "</pre></details>"
                     )
                 else:
-                    try:
-                        result = json.loads(event["content"])
-                    except (TypeError, ValueError):
-                        result = None
-                    if isinstance(result, dict) and result.get("error"):
+                    if value.get("error"):
                         chunks.append(
                             "<p><b>Action failed</b></p><div>"
-                            + render_text(str(result["error"]))
+                            + render_text(str(value["error"]))
                             + "</div>"
                         )
             else:
                 if event["role"] == "user":
                     show_record_links()
+                    pending_in_turn.clear()
                 meta = event["metadata"]
                 label = event["role"].capitalize()
                 if verbose and meta.get("model"):
@@ -737,11 +748,23 @@ class AssistantPanel(ipw.VBox):
                         f" · {meta['model']} · thinking: "
                         f"{meta.get('effort', 'default')}"
                     )
-                chunks.append(
+                message = (
                     f"<p><b>{html.escape(label)}</b></p>"
                     f'<div style="white-space:pre-wrap">'
                     f"{render_text(event['content'])}</div>"
                 )
+                if (
+                    event["role"] == "assistant"
+                    and pending_in_turn
+                    and all(token in completed for token in pending_in_turn)
+                ):
+                    message = (
+                        "<details><summary>Original confirmation request</summary>"
+                        + message
+                        + "</details>"
+                    )
+                    pending_in_turn.clear()
+                chunks.append(message)
                 if event["role"] in {"assistant", "error"}:
                     show_record_links()
                 if verbose and meta.get("usage"):
@@ -902,40 +925,55 @@ class AssistantPanel(ipw.VBox):
 
     def _show_actions(self):
         widgets = []
-        for token, (name, args) in self.service.registry.pending.items():
+        service = self.service
+        for token, (name, args) in service.registry.pending.items():
+            tool = service.registry.tools[name]
+            try:
+                details = tool.describe(**args) if tool.describe else args
+            except Exception as exc:
+                widgets.append(ipw.HTML(html.escape(str(exc))))
+                continue
             button = ipw.Button(
-                description=f"Execute {name}",
-                button_style="warning",
+                description=action_title(name, args, details),
+                button_style="danger"
+                if name == "control_process" and args.get("action") == "kill"
+                else "primary",
                 layout=ipw.Layout(width="auto"),
             )
 
             def execute(_, token=token, button=button):
+                if button.disabled or self._busy or self.service is not service:
+                    return
                 button.disabled = True
+                self._set_busy(True)
+                self.stop.disabled = True
+                self.status.value = "Applying the confirmed action…"
 
                 def work():
-                    result = self.service.approve(token)
-                    self._dispatch(
-                        lambda: setattr(
-                            self.status, "value", html.escape(json.dumps(result))
-                        )
-                    )
-                    self._dispatch(self._render)
+                    message = ""
+                    try:
+                        service.approve(token)
+                    except Exception as exc:
+                        message = html.escape(str(exc))
+
+                    def finished():
+                        self._set_busy(False)
+                        self.status.value = message
+                        self._render()
+                        self._show_actions()
+
+                    self._dispatch(finished)
 
                 self._background(work)
 
-            tool = self.service.registry.tools[name]
-            details = args
-            if tool.describe:
-                try:
-                    details = tool.describe(**args)
-                except ValueError as exc:
-                    details = {"error": str(exc)}
-                    button.disabled = True
             button.on_click(execute)
             widgets.extend(
                 [
                     ipw.HTML(
-                        "<pre>" + html.escape(json.dumps(details, indent=2)) + "</pre>"
+                        "<details><summary>Review details</summary>"
+                        "<pre style='white-space:pre-wrap'>"
+                        + html.escape(json.dumps(details, indent=2))
+                        + "</pre></details>"
                     ),
                     button,
                 ]

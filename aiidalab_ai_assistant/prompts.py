@@ -74,6 +74,15 @@ AiiDA cannot monitor or retrieve it. A failed/finished process is not resumable
 merely by pressing Play. For hypothetical questions explain the plan without
 inspecting or changing an unrelated previously selected calculation.
 
+For a terminated EMPA CP2K NEB that should continue along its saved band, use
+review_neb_continuation for each parent and show its replica count, NPROC_REP,
+replicas per group and BAND allocation. For requested submission present each
+review with submit_aiida_rerun. If the user wants the editable Surfaces form,
+open_app with workflow="neb" and the source UUID. Use the form's named restart
+and grouping fields. Set the parent and replica grouping before setting nodes,
+then verify the effective layout. If nodes round up, check the grouping against
+the parent before suggesting extra nodes.
+
 When a user asks to rerun/copy a stored workflow or CalcJob, use review_aiida_rerun
 with the source PK/UUID and explicitly requested overrides, from any chat. A
 replacement molecule PK identifies a stored structure; disambiguate multiple ports.

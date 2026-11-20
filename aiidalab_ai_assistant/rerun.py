@@ -86,11 +86,18 @@ def rebuild(
     from aiida.engine import submit as submit_process
     from aiida.manage import get_manager
 
+    from .neb import NEB_TYPES, band_options, is_band
+
     profile_name()
     parent = load_identifier(source)
     if not isinstance(parent, (orm.WorkChainNode, orm.CalcJobNode)):
         raise ValueError("Choose the PK or UUID of a WorkChain or CalcJob.")
     builder = parent.get_builder_restart()
+    if parent.process_type in NEB_TYPES and not builder.options:
+        bands = [child for child in parent.called if is_band(child)]
+        if len(bands) != 1:
+            raise ValueError("Cannot recover unambiguous NEB scheduler options.")
+        builder.options = band_options(bands[0])
     links = {
         link.link_label.replace("__", "."): link.node
         for link in parent.base.links.get_incoming(
@@ -172,8 +179,12 @@ def rebuild(
             "New process with recorded cache settings. Cached results may be reused."
         ),
     }
-    if isinstance(parent, orm.CalcJobNode):
-        options = parent.get_options()
+    if isinstance(parent, orm.CalcJobNode) or parent.process_type in NEB_TYPES:
+        options = (
+            parent.get_options()
+            if isinstance(parent, orm.CalcJobNode)
+            else builder.options
+        )
         result["scheduler_options"] = {
             key: options[key]
             for key in (
@@ -229,16 +240,28 @@ def register_rerun(registry):
     current = {}
 
     def review(**kwargs):
-        current.clear()
         result, arguments = rebuild(**kwargs)
+        # A revised draft supersedes only the same source and operation.
+        return remember(result, arguments, "rerun")
+
+    def remember(result, arguments, kind):
+        for key, (saved, _, operation) in list(current.items()):
+            if operation == kind and saved["source"] == result["source"]:
+                del current[key]
         review_id = str(uuid4())
-        current[review_id] = (result, arguments)
+        current[review_id] = (result, arguments, kind)
         return {**result, "review_id": review_id}
+
+    def review_neb(source):
+        from .neb import continuation
+
+        result = continuation(source)
+        return remember(result, {"source": result["source"]["uuid"]}, "continue_neb")
 
     def describe(review_id):
         if review_id not in current:
             raise ValueError("This review expired or was used. Review the rerun again.")
-        result, _ = current[review_id]
+        result, _, _ = current[review_id]
         return {
             k: v for k, v in result.items() if k not in ("profile_uuid", "input_ports")
         }
@@ -248,12 +271,24 @@ def register_rerun(registry):
         if prepared is None:
             raise ValueError("This review expired or was used. Review the rerun again.")
         profile_name()
-        result, arguments = prepared
+        result, arguments, kind = prepared
         if str(get_manager().get_profile().uuid) != result["profile_uuid"]:
             raise ValueError("This review belongs to another AiiDA profile.")
+        if kind == "continue_neb":
+            from .neb import continuation
+
+            return continuation(**arguments, reviewed=result)
         return rebuild(**arguments, submit=True)
 
     identifier = {"type": ["integer", "string"]}
+    registry.add(
+        "review_neb_continuation",
+        "Prepare a native EMPA CP2K NEB continuation from the final saved band. "
+        "Use once per source even when several continuations are requested. Returns "
+        "the replica grouping, allocation and review_id for submit_aiida_rerun.",
+        object_schema({"source": identifier}, ["source"]),
+        review_neb,
+    )
     registry.add(
         "review_aiida_rerun",
         "Rebuild a WorkChain or CalcJob directly in AiiDA from its PK/UUID. "

@@ -216,6 +216,27 @@ def test_app_handoff_is_persistent_and_link_is_relative(tmp_path, embedded):
     )
 
 
+def test_open_declared_workflow_without_a_source(tmp_path):
+    app = tmp_path / "surfaces"
+    app.mkdir()
+    (app / "assistant.json").write_text(
+        json.dumps(
+            {
+                "notebook": "submit_geometry_optimization.ipynb",
+                "workflow_pages": {"neb": {"notebook": "submit_neb.ipynb"}},
+            }
+        )
+    )
+    store = SessionStore(tmp_path / "chat")
+    sid = store.active()
+    registry = ToolRegistry()
+    register_common(registry, store, sid, apps_root=tmp_path)
+    result = registry.call("open_app", {"app_id": "surfaces", "workflow": "neb"})
+    assert result["url"] == f"../surfaces/submit_neb.ipynb?assistant_session={sid}"
+    invalid = registry.call("open_app", {"app_id": "surfaces", "workflow": "unknown"})
+    assert "error" in invalid
+
+
 def test_chat_html_cannot_execute_report_content():
     text = render_text(
         "<script>alert(1)</script> [click](javascript:alert) [ORCA](../orca/orca.ipynb)"

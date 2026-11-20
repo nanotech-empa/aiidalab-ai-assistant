@@ -1,6 +1,7 @@
 """Small escaped Markdown subset for readable chat without executable HTML."""
 
 import html
+import json
 import re
 from urllib.parse import urlparse
 
@@ -8,6 +9,77 @@ from .openbis import repair_record_url
 
 TOKENS = re.compile(r"`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s)]+\)")
 LINK = re.compile(r"\[([^\]]+)\]\(([^\s)]+)\)")
+
+
+def action_title(tool, args, review):
+    if tool == "control_process":
+        verb = {"kill": "Stop", "pause": "Pause", "play": "Resume"}[args["action"]]
+        return f"{verb} process {review.get('pk') or args['identifier']}"
+    if tool == "submit_aiida_rerun":
+        source = review.get("source", {}).get("pk", "")
+        kind = (
+            "NEB continuation" if review.get("operation") == "continue_neb" else "rerun"
+        )
+        return f"Submit {kind} from {source}".strip()
+    return str(args.get("action", tool)).replace("_", " ").capitalize()
+
+
+def action_receipt(tool, args, result):
+    if not isinstance(result, dict):
+        result = {"result": result}
+    if result.get("error") or result.get("returncode", 0) != 0:
+        message = result.get("error") or result.get("output") or "The command failed."
+        title = "Action failed · " + str(message).strip().splitlines()[-1]
+    elif tool == "control_process":
+        title = action_title(tool, args, result) + " · request processed"
+        if args["action"] == "kill" and result.get("process_state") == "killed":
+            title = f"Process {result['pk']} stopped"
+    elif result.get("status") == "submitted" and result.get("process"):
+        title = f"Submitted process {result['process']['pk']}"
+    elif result.get("new_process_uuids"):
+        title = "Submitted · " + ", ".join(result["new_process_uuids"])
+    else:
+        title = (
+            action_title(tool, args, {})
+            + " · "
+            + str(result.get("status", "completed")).replace("_", " ")
+        )
+    return (
+        '<div class="assistant-action-result"><b>'
+        + html.escape(title)
+        + "</b><details><summary>Technical details</summary>"
+        + '<pre style="white-space:pre-wrap">'
+        + html.escape(json.dumps(result, indent=2, ensure_ascii=False))
+        + "</pre></details></div>"
+    )
+
+
+def action_history(history):
+    """Read receipts, including older process-control logs without a receipt ID."""
+    evidence, completed, old_requests = {}, set(), {}
+    for index, event in enumerate(history):
+        if event["role"] == "user":
+            old_requests.clear()
+        if event["role"] != "tool":
+            continue
+        try:
+            value = json.loads(event["content"])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(value, dict):
+            continue
+        meta = event["metadata"]
+        if meta.get("tool") == "control_process":
+            args = meta.get("arguments", {})
+            key = (args.get("action"), args.get("identifier"))
+            if value.get("status") == "awaiting_confirmation":
+                old_requests[key] = value["action_id"]
+            elif key in old_requests and "returncode" in value:
+                value = {"confirmed_action_id": old_requests.pop(key), "result": value}
+        evidence[index] = value
+        if value.get("confirmed_action_id"):
+            completed.add(value["confirmed_action_id"])
+    return evidence, completed
 
 
 def inline(text):
@@ -28,7 +100,7 @@ def inline(text):
                 url = html.escape(repair_record_url(url), quote=True)
                 result.append(
                     f'<a href="{url}" target="_blank" rel="noopener noreferrer">'
-                    f'{label}</a>'
+                    f"{label}</a>"
                 )
         position = match.end()
     result.append(html.escape(text[position:]))
@@ -79,9 +151,7 @@ def render_text(text):
             index -= 1
             result.append(
                 '<table style="border-collapse:collapse;max-width:100%;'
-                'white-space:normal">'
-                + "".join(table)
-                + "</table>"
+                'white-space:normal">' + "".join(table) + "</table>"
             )
         elif re.match(r"^#{1,6}\s", line):
             result.append(
