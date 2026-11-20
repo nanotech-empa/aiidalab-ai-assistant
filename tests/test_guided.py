@@ -93,3 +93,16 @@ def test_submission_receipt_identifies_new_uuid_and_cannot_use_draft_alias():
     pending = registry.call("app_execute_action", args)
     result = registry.approve(pending["action_id"])
     assert result["new_process_uuids"] == ["new-uuid"]
+
+
+def test_messages_only_reports_visible_diagnostics():
+    from aiidalab_ai_assistant.guided import messages
+
+    error = ipw.HTML("wrong syntax")
+    group = ipw.VBox([error])
+    error.layout.visibility = "hidden"
+    assert messages([group]) == []
+    error.layout.visibility = "visible"
+    assert messages([group]) == ["wrong syntax"]
+    group.layout.display = "none"
+    assert messages([group]) == []

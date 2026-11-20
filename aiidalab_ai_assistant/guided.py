@@ -75,6 +75,11 @@ def messages(roots):
         if id(widget) in seen:
             return
         seen.add(id(widget))
+        layout = getattr(widget, "layout", None)
+        if layout and (
+            layout.display == "none" or layout.visibility in ("hidden", "collapse")
+        ):
+            return
         if isinstance(widget, ipw.HTML):
             value = html.unescape(re.sub(r"<[^>]+>", " ", widget.value)).strip()
             if value:
