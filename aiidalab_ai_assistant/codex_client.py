@@ -1,7 +1,9 @@
 """Codex app-server client for ChatGPT subscription authentication."""
 
 import json
+import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -9,6 +11,25 @@ import time
 from pathlib import Path
 
 from .client import AIServiceError
+
+
+class ProviderNotice(str):
+    """An actionable progress message to show even when Verbose is off."""
+
+    @classmethod
+    def retry(cls, model, params):
+        error = params.get("error") or {}
+        details = f"{error.get('message', '')} {error.get('additionalDetails') or ''}"
+        if (
+            error.get("codexErrorInfo") == "serverOverloaded"
+            or "at capacity" in details.lower()
+        ):
+            message = f"{model} is at capacity."
+        else:
+            message = f"The provider is retrying the request to {model}."
+        if (seconds := params.get("retrySeconds")) is not None:
+            message += f" The retry delay is about {seconds} seconds."
+        return cls(message + " You can wait, or press Stop and choose another model.")
 
 
 def find_codex():
@@ -40,11 +61,17 @@ class CodexAppServer:
             [executable or find_codex(), "app-server", "--stdio"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env={
+                **os.environ,
+                "LOG_FORMAT": "json",
+                "RUST_LOG": "off,codex_core::responses_retry=warn",
+            },
             text=True,
             bufsize=1,
         )
         threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._read_retries, daemon=True).start()
         self.request(
             "initialize",
             {
@@ -74,6 +101,37 @@ class CodexAppServer:
                     )
                 except queue.Full:
                     pass
+
+    def _read_retries(self):
+        # Release builds omit the first WebSocket retry from the RPC stream.
+        # Read only this child's structured retry records. Never forward log text.
+        for line in self._process.stderr:
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                not isinstance(record, dict)
+                or record.get("target") != "codex_core::responses_retry"
+            ):
+                continue
+            fields = record.get("fields")
+            if not isinstance(fields, dict) or not fields.get("turn_id"):
+                continue
+            if "at capacity" not in str(fields.get("sampling_error", "")).lower():
+                continue
+            delay = re.search(r" in (\d+(?:\.\d+)?)s\)", str(fields.get("message", "")))
+            self._notifications.put(
+                {
+                    "method": "error",
+                    "params": {
+                        "turnId": fields["turn_id"],
+                        "willRetry": True,
+                        "error": {"codexErrorInfo": "serverOverloaded"},
+                        "retrySeconds": round(float(delay[1])) if delay else None,
+                    },
+                }
+            )
 
     def _route(self, message):
         waiter = (
@@ -282,6 +340,7 @@ class CodexAppServer:
         started = self.request("turn/start", turn)
         turn_id = started["turn"]["id"]
         parts, finals = [], []
+        retry_notice = None
         deadline = time.monotonic() + 900
         try:
             while time.monotonic() < deadline:
@@ -296,6 +355,20 @@ class CodexAppServer:
                 method, params = message.get("method"), message.get("params", {})
                 if params.get("threadId") not in (None, thread_id):
                     continue
+                if (
+                    method == "error"
+                    and params.get("turnId") == turn_id
+                    and params.get("willRetry")
+                ):
+                    if progress and (
+                        retry_notice is None or params.get("retrySeconds") is not None
+                    ):
+                        retry_notice = ProviderNotice.retry(actual_model, params)
+                        progress(retry_notice)
+                    continue
+                if retry_notice and method.startswith("item/"):
+                    retry_notice = None
+                    progress("Thinking")
                 if method == "item/tool/call":
                     if progress:
                         progress(params["tool"])
