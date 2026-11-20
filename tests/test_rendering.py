@@ -1,6 +1,20 @@
 from aiidalab_ai_assistant.rendering import render_text
 
 
+def test_bold_app_link_preserves_the_session_and_continue_instruction():
+    url = "../orca/orca.ipynb?assistant_session=example-session"
+    text = render_text(f"**[Open ORCA]({url})**, then press **Continue**.")
+    assert text == (
+        f'<strong><a href="{url}" target="_blank" rel="noopener noreferrer">'
+        "Open ORCA</a></strong>, then press <strong>Continue</strong>."
+    )
+
+
+def test_link_formatting_inside_inline_code_stays_literal():
+    text = render_text("**Use `[example](../app)`**")
+    assert text == "<strong>Use <code>[example](../app)</code></strong>"
+
+
 def test_scientific_reply_formats_emphasis_code_and_tables():
     text = render_text(
         "**Paused**: inspect `process UUID`.\n\n"

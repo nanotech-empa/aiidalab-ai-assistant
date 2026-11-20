@@ -18,7 +18,7 @@ def inline(text):
         if token.startswith("`"):
             result.append("<code>" + html.escape(token[1:-1]) + "</code>")
         elif token.startswith("**"):
-            result.append("<strong>" + html.escape(token[2:-2]) + "</strong>")
+            result.append("<strong>" + inline(token[2:-2]) + "</strong>")
         else:
             label, url = LINK.fullmatch(token).groups()
             label = html.escape(label)
