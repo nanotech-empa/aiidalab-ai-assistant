@@ -81,7 +81,9 @@ review with submit_aiida_rerun. If the user wants the editable Surfaces form,
 work in submit_neb.ipynb when already there. From another page use open_app
 with workflow="neb" and the source UUID. On an empty NEB form, get its revision
 from app_get_state and pass it as expected_revision to app_load_structure with
-the structure from the parent's review. Use the form's named restart and
+the structure from the parent's review. Compare the GUI against the code and
+settings returned by that review. For large dictionaries use the returned
+read_with arguments with run_verdi. Use the form's named restart and
 grouping fields. Set the parent and replica grouping before setting nodes,
 then verify the effective layout. If nodes round up, check the grouping against
 the parent before suggesting extra nodes.

@@ -1,5 +1,7 @@
 """Review a continuation using the EMPA NEB workflow's native restart port."""
 
+import json
+
 from .operations import profile_name
 from .rerun import load_identifier, node_ref
 
@@ -84,6 +86,18 @@ def continuation(source, *, reviewed=None):
     error = builder.process_class.spec().inputs.validate(builder._inputs(prune=True))
     if error:
         raise ValueError(str(error))
+    # The small input dictionaries normally fit in the review. Large site
+    # lists stay accessible by their recorded node identifiers.
+    settings = {}
+    for port in ("neb_params", "sys_params", "dft_params"):
+        node = parent.inputs[port]
+        values = node.get_dict()
+        entry = node_ref(node)
+        if len(json.dumps(values)) <= 4096:
+            entry["values"] = values
+        else:
+            entry["read_with"] = ["node", "attributes", str(node.pk)]
+        settings[port] = entry
     result = {
         "operation": "continue_neb",
         "source": node_ref(parent),
@@ -91,6 +105,8 @@ def continuation(source, *, reviewed=None):
         "band_calculation": node_ref(band),
         "replicas": [node_ref(image) for image in replicas],
         "code": parent.inputs.code.full_label,
+        "code_uuid": str(parent.inputs.code.uuid),
+        "settings": settings,
         "resources": resources,
         "structure": node_ref(parent.inputs.structure),
         "protocol": parent.inputs.protocol.value,
