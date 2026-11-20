@@ -57,6 +57,43 @@ def test_completed_action_replaces_confirmation_and_survives_reload(
     panel.close()
 
 
+def test_corrected_form_request_keeps_only_unresolved_errors_visible(tmp_path):
+    import json
+
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    missing = "'expected_revision' is a required property"
+    for identifier in ("first", "second"):
+        store.append(
+            sid,
+            "tool",
+            json.dumps(
+                {
+                    "error": f"{identifier}: {missing}",
+                    "error_type": "ValidationError",
+                }
+            ),
+            tool="app_load_structure",
+            arguments={"identifier": identifier},
+        )
+    store.append(
+        sid,
+        "tool",
+        '{"status":"structure_loaded"}',
+        tool="app_load_structure",
+        arguments={"identifier": "second", "expected_revision": "rev"},
+    )
+    panel._render()
+    assert (
+        "first:" in panel.transcript.value and "second:" not in panel.transcript.value
+    )
+    panel.verbose.value = True
+    panel._render()
+    assert "second:" in panel.transcript.value
+    panel.close()
+
+
 def test_reload_starts_empty_and_continue_uses_selected_chat(tmp_path, monkeypatch):
     store = SessionStore(tmp_path)
     saved = saved_chat(store)

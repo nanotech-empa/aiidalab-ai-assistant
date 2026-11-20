@@ -57,9 +57,11 @@ def action_receipt(tool, args, result):
 def action_history(history):
     """Read receipts, including older process-control logs without a receipt ID."""
     evidence, completed, old_requests = {}, set(), {}
+    revision_errors = {}
     for index, event in enumerate(history):
         if event["role"] == "user":
             old_requests.clear()
+            revision_errors.clear()
         if event["role"] != "tool":
             continue
         try:
@@ -69,8 +71,20 @@ def action_history(history):
         if not isinstance(value, dict):
             continue
         meta = event["metadata"]
+        args = meta.get("arguments", {})
+        missing_revision = (
+            value.get("error_type") == "ValidationError"
+            and "'expected_revision' is a required property" in value.get("error", "")
+        )
+        if missing_revision or (revision_errors and "expected_revision" in args):
+            edit = {k: v for k, v in args.items() if k != "expected_revision"}
+            key = (meta.get("tool"), json.dumps(edit, sort_keys=True))
+            if missing_revision:
+                revision_errors.setdefault(key, []).append(index)
+            elif "error" not in value:
+                for previous in revision_errors.pop(key, []):
+                    evidence[previous]["corrected_in_turn"] = True
         if meta.get("tool") == "control_process":
-            args = meta.get("arguments", {})
             key = (args.get("action"), args.get("identifier"))
             if value.get("status") == "awaiting_confirmation":
                 old_requests[key] = value["action_id"]

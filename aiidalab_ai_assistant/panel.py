@@ -731,7 +731,7 @@ class AssistantPanel(ipw.VBox):
                         + "</pre></details>"
                     )
                 else:
-                    if value.get("error"):
+                    if value.get("error") and not value.get("corrected_in_turn"):
                         chunks.append(
                             "<p><b>Action failed</b></p><div>"
                             + render_text(str(value["error"]))
