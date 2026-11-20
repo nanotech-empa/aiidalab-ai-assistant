@@ -197,9 +197,14 @@ def discover_apps(apps_root=None):
 
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
     from .diagnostics import check_computer_connection, inspect_process
+    from .rerun import register_rerun
+    from .resources import register_resource_advice
     from .result_arrays import inspect_result_array
     from .structure_editor import read_structure_editor_guide
     from .structures import search_structures
+
+    register_rerun(registry)
+    register_resource_advice(registry)
 
     registry.add(
         "structure_editor_guide",

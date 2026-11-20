@@ -23,6 +23,7 @@ class Tool:
     schema: dict
     handler: object
     action: bool = False
+    describe: object = None
 
 
 class ToolRegistry:
@@ -31,10 +32,10 @@ class ToolRegistry:
         self.pending = {}
         self.audit = audit or (lambda *args: None)
 
-    def add(self, name, description, schema, handler, action=False):
+    def add(self, name, description, schema, handler, action=False, describe=None):
         if name in self.tools:
             raise ValueError(f"Duplicate tool: {name}")
-        self.tools[name] = Tool(name, description, schema, handler, action)
+        self.tools[name] = Tool(name, description, schema, handler, action, describe)
 
     def definitions(self):
         return [
@@ -47,6 +48,7 @@ class ToolRegistry:
             tool = self.tools[name]
             validate(arguments, tool.schema)
             if tool.action and not approved:
+                details = tool.describe(**arguments) if tool.describe else None
                 token = str(uuid.uuid4())
                 self.pending[token] = (name, json.loads(json.dumps(arguments)))
                 result = {
@@ -58,6 +60,8 @@ class ToolRegistry:
                         "The action is shown in the chat for execution. It has not run."
                     ),
                 }
+                if details is not None:
+                    result["review"] = details
             else:
                 result = tool.handler(**arguments)
             json.dumps(result)  # No ORM objects may cross this boundary.

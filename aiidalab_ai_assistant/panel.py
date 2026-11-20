@@ -920,11 +920,19 @@ class AssistantPanel(ipw.VBox):
 
                 self._background(work)
 
+            tool = self.service.registry.tools[name]
+            details = args
+            if tool.describe:
+                try:
+                    details = tool.describe(**args)
+                except ValueError as exc:
+                    details = {"error": str(exc)}
+                    button.disabled = True
             button.on_click(execute)
             widgets.extend(
                 [
                     ipw.HTML(
-                        "<pre>" + html.escape(json.dumps(args, indent=2)) + "</pre>"
+                        "<pre>" + html.escape(json.dumps(details, indent=2)) + "</pre>"
                     ),
                     button,
                 ]

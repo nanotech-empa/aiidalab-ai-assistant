@@ -194,3 +194,28 @@ and actual changes. Draft edits invalidate the prior review; they run no solver
 and do not choose charge/spin. Missing atomistic editors in abstract-model or
 postprocessing pages are intentional scope boundaries. The canonical manual
 editor keeps its existing controls; chat's preview adds the orientation choice.
+
+## Rerun through native AiiDA
+
+For “rerun workflow PK 1234 using molecule 32”, call `review_aiida_rerun`
+with `source=1234` and `structure=32`. The source and replacement can also be
+UUIDs. Review without overrides to list original structure ports, including
+nested ports. Use `input_nodes` to replace another recorded data input by
+its port path and a stored PK/UUID, for example a new parameter Dict. Ask which port to replace if several exist. The tool calls the
+recorded process node’s `get_builder_restart()` and uses its stored inputs and
+metadata. EMPA ORCA reference and geometry workflows also support a basis
+override and validate the retained charge, spin and geometry settings. Report
+any removed ORCA reuse links and retained remote restart inputs in the diff.
+A new process inherits the original cache policy. Execution and recomputation
+of every child are separate claims. For submission use `submit_aiida_rerun`
+with the reviewed ID and wait for the user’s action button. The returned PK and
+UUID identify the new process. The source stays available for comparison.
+The same tools are present on the home page and in every integrated app.
+
+## CP2K resource advice
+
+Use `inspect_cp2k_resources` with the selected CP2K Code and proposed CPUs per
+MPI rank. Omit the Code to read the Daint reference and find installed Daint
+Codes. Attribute the baseline to CSCS and the locally configured thread rule
+to its Code and Computer. A custom wrapper can require a different rule.
+[CSCS CP2K on Daint](https://docs.cscs.ch/software/sciapps/cp2k/#running-on-daint)
