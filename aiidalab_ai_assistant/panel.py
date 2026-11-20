@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 import ipywidgets as ipw
 
 from .activity import ChatActivity
-from .codex_client import CodexAppServer
+from .codex_client import CodexAppServer, ProviderNotice
 from .connections import ConnectionStore
 from .cscs import ENDPOINT as CSCS_ENDPOINT
 from .cscs import CSCSProvider, capabilities, model_note
@@ -868,8 +868,11 @@ class AssistantPanel(ipw.VBox):
                         self.image_drop.clear()
                     self._render()
                     self._refresh_sessions()
-                    label = stage if self.verbose.value else "Working"
-                    self.status.value = "<small>" + html.escape(label) + "…</small>"
+                    if isinstance(stage, ProviderNotice):
+                        label = stage
+                    else:
+                        label = (stage if self.verbose.value else "Working") + "…"
+                    self.status.value = "<small>" + html.escape(label) + "</small>"
 
                 self._dispatch(show)
 

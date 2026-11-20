@@ -1,12 +1,15 @@
 """Regression coverage for overlapping device login and chat notifications."""
 
+import io
+import json
 import queue
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from aiidalab_ai_assistant.client import AIServiceError
-from aiidalab_ai_assistant.codex_client import CodexAppServer
+from aiidalab_ai_assistant.codex_client import CodexAppServer, ProviderNotice
 from aiidalab_ai_assistant.panel import AssistantPanel
 from aiidalab_ai_assistant.service import AssistantService
 from aiidalab_ai_assistant.sessions import SessionStore
@@ -20,6 +23,85 @@ def disconnected_client():
     client._closed = threading.Event()
     client._pending = {}
     return client
+
+
+def test_first_capacity_retry_is_visible_and_clears_when_the_model_responds():
+    client = disconnected_client()
+    fields = {
+        "turn_id": "turn",
+        "sampling_error": "Selected model is at capacity.",
+        "message": (
+            "stream disconnected - retrying sampling request (1/5 in 327.9998s)..."
+        ),
+    }
+    target = "codex_core::responses_retry"
+    records = [
+        {"target": "unrelated", "fields": fields},
+        {"target": target, "fields": {**fields, "turn_id": "old"}},
+        {"target": target, "fields": fields},
+    ]
+    client._process = SimpleNamespace(
+        stderr=io.StringIO(
+            "unstructured output\n" + "\n".join(json.dumps(row) for row in records)
+        )
+    )
+    client._read_retries()
+    # A later protocol notification may repeat the warning without the delay.
+    client._route(
+        {
+            "method": "error",
+            "params": {
+                "threadId": "thread",
+                "turnId": "turn",
+                "willRetry": True,
+                "error": {
+                    "codexErrorInfo": "serverOverloaded",
+                    "message": "Reconnecting",
+                },
+            },
+        }
+    )
+    client._route(
+        {
+            "method": "item/agentMessage/delta",
+            "params": {
+                "threadId": "thread",
+                "turnId": "turn",
+                "delta": "Ready",
+            },
+        }
+    )
+    client._route(
+        {
+            "method": "turn/completed",
+            "params": {
+                "threadId": "thread",
+                "turn": {"id": "turn", "status": "completed"},
+            },
+        }
+    )
+    client.request = lambda method, params: (
+        {"thread": {"id": "thread"}, "model": "selected-model"}
+        if method == "thread/start"
+        else {"turn": {"id": "turn"}}
+    )
+    stages = []
+    result = client.answer(
+        "", [], ToolRegistry(), "selected-model", progress=stages.append
+    )
+    assert result["text"] == "Ready"
+    notice, resumed = stages
+    assert isinstance(notice, ProviderNotice)
+    assert "selected-model is at capacity" in notice and "328 seconds" in notice
+    assert "Stop" in notice and resumed == "Thinking"
+
+
+def test_protocol_retry_without_a_delay_does_not_invent_a_cause_or_wait_time():
+    notice = ProviderNotice.retry(
+        "selected-model", {"error": {"message": "Reconnecting"}}
+    )
+    assert "retrying the request" in notice and "Stop" in notice
+    assert "capacity" not in notice and "seconds" not in notice
 
 
 def test_login_cannot_consume_tool_calls_or_final_answer():
