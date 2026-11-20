@@ -212,6 +212,19 @@ with the reviewed ID and wait for the user’s action button. The returned PK an
 UUID identify the new process. The source stays available for comparison.
 The same tools are present on the home page and in every integrated app.
 
+For a terminated EMPA CP2K NEB, “continue” uses the optimized band. Call
+`review_neb_continuation` once per source. Each review identifies the parent,
+saved replicas, BAND calculation, scheduler allocation and replica grouping.
+Offer each requested continuation with its own `submit_aiida_rerun` confirmation.
+The checked submission reports the new PK and UUID. “Run it again from the
+original inputs” still uses the ordinary rerun review.
+
+For an editable continuation choose `open_app` with `workflow="neb"` and the
+parent UUID. Follow the Surfaces guide to load the restart and set the replica
+grouping before the nodes. Verify the final node count and MPI ranks per group.
+The chat keeps confirmed actions in the transcript with their technical details
+collapsed. A successful stop request may precede AiiDA recording a killed state.
+
 ## CP2K resource advice
 
 Use `inspect_cp2k_resources` with the selected CP2K Code and proposed CPUs per

@@ -23,6 +23,77 @@ def confirm_delete(panel, all_chats=False):
     panel.delete_confirmation.children[1].children[0].click()
 
 
+def test_completed_action_replaces_confirmation_and_survives_reload(
+    tmp_path, monkeypatch
+):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    calls = []
+    tool = panel.service.registry.tools["control_process"]
+    tool.describe = lambda **_: {"pk": 123, "label": "Test"}
+    tool.handler = lambda **kw: calls.append(kw) or {
+        "pk": 123,
+        "returncode": 0,
+        "process_state": "killed",
+    }
+    args = {"identifier": "3ec477ca-f579-455e-8af8-d721e1acc78a", "action": "kill"}
+    panel.service.registry.call("control_process", args)
+    store.append(sid, "assistant", "Please confirm the stop request.")
+    panel._show_actions()
+    monkeypatch.setattr(panel, "_background", lambda callback: callback())
+    button = panel.actions.children[-1]
+    assert button.description == "Stop process 123"
+    button.click()
+    button.click()
+    assert calls == [args] and not panel.actions.children
+    assert "Process 123 stopped" in panel.transcript.value
+    restored = AssistantPanel(store=store, session_id=sid, autoconnect=False)
+    restored.refresh.click()
+    assert "Original confirmation request</summary>" in restored.transcript.value
+    assert "Process 123 stopped" in restored.transcript.value
+    assert not restored.actions.children
+    restored.close()
+    panel.close()
+
+
+def test_corrected_form_request_keeps_only_unresolved_errors_visible(tmp_path):
+    import json
+
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    missing = "'expected_revision' is a required property"
+    for identifier in ("first", "second"):
+        store.append(
+            sid,
+            "tool",
+            json.dumps(
+                {
+                    "error": f"{identifier}: {missing}",
+                    "error_type": "ValidationError",
+                }
+            ),
+            tool="app_load_structure",
+            arguments={"identifier": identifier},
+        )
+    store.append(
+        sid,
+        "tool",
+        '{"status":"structure_loaded"}',
+        tool="app_load_structure",
+        arguments={"identifier": "second", "expected_revision": "rev"},
+    )
+    panel._render()
+    assert (
+        "first:" in panel.transcript.value and "second:" not in panel.transcript.value
+    )
+    panel.verbose.value = True
+    panel._render()
+    assert "second:" in panel.transcript.value
+    panel.close()
+
+
 def test_reload_starts_empty_and_continue_uses_selected_chat(tmp_path, monkeypatch):
     store = SessionStore(tmp_path)
     saved = saved_chat(store)

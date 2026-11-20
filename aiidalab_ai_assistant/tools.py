@@ -43,7 +43,7 @@ class ToolRegistry:
             for t in self.tools.values()
         ]
 
-    def call(self, name, arguments, *, approved=False):
+    def call(self, name, arguments, *, approved=False, action_id=None):
         try:
             tool = self.tools[name]
             validate(arguments, tool.schema)
@@ -73,10 +73,13 @@ class ToolRegistry:
             }
         except Exception as exc:
             result = {"error": str(exc), "error_type": type(exc).__name__}
-        self.audit(name, arguments, result)
+        evidence = result
+        if action_id:
+            evidence = {"confirmed_action_id": action_id, "result": result}
+        self.audit(name, arguments, evidence)
         return result
 
     def approve(self, token):
         # Consume before execution: repeated clicks cannot run an action twice.
         name, args = self.pending.pop(token)
-        return self.call(name, args, approved=True)
+        return self.call(name, args, approved=True, action_id=token)
