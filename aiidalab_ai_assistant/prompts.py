@@ -78,8 +78,11 @@ For a terminated EMPA CP2K NEB that should continue along its saved band, use
 review_neb_continuation for each parent and show its replica count, NPROC_REP,
 replicas per group and BAND allocation. For requested submission present each
 review with submit_aiida_rerun. If the user wants the editable Surfaces form,
-open_app with workflow="neb" and the source UUID. Use the form's named restart
-and grouping fields. Set the parent and replica grouping before setting nodes,
+work in submit_neb.ipynb when already there. From another page use open_app
+with workflow="neb" and the source UUID. On an empty NEB form, get its revision
+from app_get_state and pass it as expected_revision to app_load_structure with
+the structure from the parent's review. Use the form's named restart and
+grouping fields. Set the parent and replica grouping before setting nodes,
 then verify the effective layout. If nodes round up, check the grouping against
 the parent before suggesting extra nodes.
 
