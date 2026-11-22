@@ -396,7 +396,10 @@ separate. Scientific citation requests are not additional MIT licence conditions
 openBIS and quantum-assisted workflows to the maintained app-owned guides.
 PythTB, Model Hamiltonians, Surfaces and Nanoribbons provide optional shared
 panels and explicit form bindings. ORCA's geometry adapter is restored on its
-current app line. The aiidalab-qe host remains excluded.
+current app line. For Quantum ESPRESSO, the Home chat guides users through
+the external wizard and its installed plugins. It follows AiiDA process reports
+and child workflows to diagnose a pause or failure and links to the calculation
+in QE. See the [QE guide](aiidalab_ai_assistant/knowledge/quantum-espresso.md).
 
 Notebook apps can declare `workflow_guides` in assistant.json, each with `id`,
 `title`, `path` and keyword `topics`. Paths must resolve to Markdown inside the
