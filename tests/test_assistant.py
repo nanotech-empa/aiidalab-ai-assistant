@@ -189,6 +189,7 @@ def test_panel_model_capabilities_and_explicit_continue(tmp_path):
 def test_app_handoff_is_persistent_and_link_is_relative(tmp_path, embedded):
     apps = tmp_path / "apps"
     (apps / "orca").mkdir(parents=True)
+    (apps / "orca/orca.ipynb").touch()
     (apps / "orca/assistant.json").write_text(
         json.dumps(
             {
@@ -219,6 +220,7 @@ def test_app_handoff_is_persistent_and_link_is_relative(tmp_path, embedded):
 def test_open_declared_workflow_without_a_source(tmp_path):
     app = tmp_path / "surfaces"
     app.mkdir()
+    (app / "submit_neb.ipynb").touch()
     (app / "assistant.json").write_text(
         json.dumps(
             {
