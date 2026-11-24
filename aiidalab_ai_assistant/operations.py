@@ -374,39 +374,31 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
     def open_app(app_id, process_uuid="", workflow=""):
         import uuid
 
+        from .navigation import workflow_destination
+
         apps = {app["id"]: app for app in discover_apps(apps_root)}
         app = apps[app_id]
         if process_uuid:
             process_uuid = str(uuid.UUID(process_uuid))
-        notebook = app.get("notebook")
-        pages = app.get("workflow_pages", {})
-        if workflow:
-            if workflow not in pages:
-                raise ValueError(f"Choose a declared workflow from {list(pages)}.")
-            notebook = pages[workflow]["notebook"]
-        elif process_uuid and pages:
-            from aiida import orm
+        from aiidalab.config import AIIDALAB_APPS
 
-            profile_name()
-            node = orm.load_node(process_uuid)
-            label = getattr(node, "process_label", None)
-            for route in pages.values():
-                if label in route.get("process_labels", []):
-                    notebook = route["notebook"]
-                    break
-        if (
-            not notebook
-            or "/" in notebook
-            or "\\" in notebook
-            or not notebook.endswith(".ipynb")
-        ):
-            return {
-                "error": "This app does not declare an assistant notebook entry point."
-            }
-        store.configure(sid, selection={"app": app_id, "process_uuid": process_uuid})
+        root = apps_root or os.environ.get("AIIDALAB_ASSISTANT_APPS", AIIDALAB_APPS)
+        destination = workflow_destination(app, Path(root) / app_id, workflow)
+        if "error" in destination:
+            return destination
+        notebook = destination["notebook"]
+        store.configure(
+            sid,
+            selection={
+                "app": app_id,
+                "process_uuid": process_uuid,
+                "workflow": destination["workflow"],
+                "notebook": notebook,
+            },
+        )
         from urllib.parse import quote
 
-        if app.get("assistant", {}).get("embedded") is False:
+        if destination["embedded"] is False:
             message = (
                 "Open this link to use the existing GUI. This notebook has no "
                 "embedded assistant; return to this chat to continue."
@@ -422,6 +414,8 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
                 f"?assistant_session={sid}"
             ),
             "session": sid,
+            "workflow": destination["workflow"],
+            "notebook": notebook,
             "selection": store.settings(sid)["selection"],
             "message": message,
         }
@@ -430,9 +424,10 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         "open_app",
         (
             "Prepare an app link carrying this conversation and "
-            "optional calculation selection. Choose a declared workflow such as neb "
-            "to open its submission page directly. The user opens the "
-            "link."
+            "optional source calculation. Read list_apps and choose the requested "
+            "declared workflow (e.g. neb, pdos, stm), required for multi-page apps. "
+            "Never infer the destination from the source calculation's type. "
+            "Use only the returned URL; the user opens it."
         ),
         object_schema(
             {"app_id": string, "process_uuid": string, "workflow": string}, ["app_id"]

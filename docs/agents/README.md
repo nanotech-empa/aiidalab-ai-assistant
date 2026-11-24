@@ -6,6 +6,20 @@ supplied to every provider. Guides describe navigation and scientific checks;
 only current tool schemas establish what the chat can execute. Do not claim that
 reading a guide submitted a calculation or that a navigation link populated a form.
 
+## Open the requested workflow
+
+Use `list_apps` to read each installed app's `workflow_pages`. Pass the requested
+workflow to `open_app`: in Surfaces `neb`, `pdos` and `stm` open their respective
+submission notebooks. Result viewers have distinct routes such as `stm_results`.
+Carry an optimized calculation's UUID as `process_uuid` without using its type
+to choose the new task. A geometry optimization can supply STM, PDOS or NEB.
+Use the exact returned link; do not construct a default link and ask the user to
+navigate again. Missing/unknown destinations return choices without a link or
+session-selection change. Single-workspace apps retain their main entry point.
+Only promise Continue when the returned message says the destination has chat.
+After the handoff, inspect `app_get_state` and populate the requested visible form;
+opening a notebook alone does not load geometry, transfer spin or submit work.
+
 | User goal | App and maintained guide |
 | --- | --- |
 | CP2K/on-surface geometry, spectroscopy and reaction paths | surfaces / surfaces.workflows |
