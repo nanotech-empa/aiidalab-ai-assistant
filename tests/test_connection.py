@@ -4,16 +4,63 @@ import io
 import json
 import queue
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from aiidalab_ai_assistant import codex_client
 from aiidalab_ai_assistant.client import AIServiceError
 from aiidalab_ai_assistant.codex_client import CodexAppServer, ProviderNotice
 from aiidalab_ai_assistant.panel import AssistantPanel
 from aiidalab_ai_assistant.service import AssistantService
 from aiidalab_ai_assistant.sessions import SessionStore
 from aiidalab_ai_assistant.tools import ToolRegistry, object_schema
+
+
+def test_resolve_user_cli_when_kernel_path_lacks_local_bin(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(codex_client.shutil, "which", lambda _: None)
+    local = tmp_path / ".local/bin/codex"
+    local.parent.mkdir(parents=True)
+    local.touch()
+    with pytest.raises(AIServiceError, match="not installed"):
+        codex_client.find_codex()
+    local.chmod(0o755)
+    assert codex_client.find_codex() == str(local)
+    monkeypatch.setattr(codex_client.shutil, "which", lambda _: "/cli-on-path/codex")
+    assert codex_client.find_codex() == "/cli-on-path/codex"
+
+
+@pytest.mark.parametrize(
+    "saved,present,expected",
+    [
+        (None, False, "openai"),
+        (None, True, "codex"),
+        ("anthropic", True, "anthropic"),
+        ("codex", False, "codex"),
+        ("cscs", False, "cscs"),
+    ],
+)
+def test_first_run_and_saved_provider(tmp_path, monkeypatch, saved, present, expected):
+    def cli():
+        if present:
+            return "/cli/codex"
+        raise AIServiceError("missing")
+
+    monkeypatch.setattr("aiidalab_ai_assistant.panel.find_codex", cli)
+    store = SessionStore(tmp_path)
+    if saved:
+        store.configure(store.active(), provider=saved)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    try:
+        assert panel.provider.value == expected
+        if saved is None and not present:
+            assert panel.connection.selected_index == 0
+            assert panel.api_key.layout.display != "none"
+            assert "--with-codex" in panel.connection_note.value
+    finally:
+        panel.close()
 
 
 def disconnected_client():
@@ -243,7 +290,9 @@ def test_native_web_search_is_scoped_and_audited_without_an_import():
 
 
 def test_existing_login_is_reused_and_api_fields_are_hidden(tmp_path, monkeypatch):
-    panel = AssistantPanel(store=SessionStore(tmp_path), autoconnect=False)
+    store = SessionStore(tmp_path)
+    store.configure(store.active(), provider="codex")
+    panel = AssistantPanel(store=store, autoconnect=False)
     client = disconnected_client()
     client.account = lambda: {"type": "chatgpt"}
     client.models = lambda: [{"id": "chosen-model", "efforts": ["high"]}]
