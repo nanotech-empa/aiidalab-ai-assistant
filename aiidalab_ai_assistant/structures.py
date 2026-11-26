@@ -146,15 +146,28 @@ class StructureTools:
 
         self._require_revision(expected_revision)
         profile_name()
+        database = self.importers.get("database")
+        if database is None:
+            raise ValueError("The AiiDA database importer is unavailable in this view.")
         node = orm.load_node(int(identifier) if identifier.isdecimal() else identifier)
         try:
             if not isinstance(node, (orm.StructureData, orm.CifData)):
                 raise ValueError("Choose an AiiDA StructureData or CifData node.")
-            atoms, source_uuid = (node.get_ase().copy(), str(node.uuid))
+            source_pk, source_uuid = node.pk, str(node.uuid)
         finally:
             del node
         self.adapter._review = None
-        self.selector.input_structure = atoms
+        database.pk_input.value = str(source_pk)
+        # Reload through the native GUI, including when this PK was edited before.
+        # An ASE copy loses the source node and its calculation/WFN provenance.
+        database.structure = None
+        database.load_button.click()
+        loaded = database.structure
+        try:
+            if loaded is None or str(loaded.uuid) != source_uuid:
+                raise ValueError("The structure was not loaded by the database importer.")
+        finally:
+            del loaded
         return {
             "status": "structure_loaded",
             "source_uuid": source_uuid,
@@ -299,7 +312,8 @@ class StructureTools:
         add(
             "app_load_structure",
             "Load an AiiDA StructureData/CifData UUID or local PK into the "
-            "visible structure selector. "
+            "visible AiiDA database importer using its PK/load controls, "
+            "preserving the original node and calculation history. "
             "Does not modify the source or run a calculation.",
             {**revision, "identifier": {"type": "string", "maxLength": 100}},
             ["identifier", "expected_revision"],
