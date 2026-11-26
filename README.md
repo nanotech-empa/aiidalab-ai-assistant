@@ -171,6 +171,50 @@ Use the existing AiiDAlab Python environment after checking its requirements:
 python -m pip install -e /path/to/aiidalab-ai-assistant
 ```
 
+### Provider setup on a fresh instance
+
+- **ChatGPT / Codex** requires the official Codex CLI in the AiiDAlab
+  container and the receiving user's own ChatGPT login. Install the CLI for the
+  container platform. The EMPA bootstrap offers `--with-codex` to install it
+  in `~/.local/bin`. `find_codex()` searches the kernel's `PATH`, that per-user
+  directory and the CLI bundled with the OpenAI VS Code extension.
+  In the assistant, select **ChatGPT / Codex**, expand **Connection**, and click
+  **Sign in with ChatGPT** to complete the device sign-in on that instance.
+- **OpenAI API**, **Anthropic API**, and **CSCS Inference** connect directly to
+  their respective APIs. Select the provider and enter its own **API key** in
+  **Connection**, then click **Refresh models**.
+
+A fresh chat opens **Connection** on an API provider when the CLI is absent.
+Saved provider choices are preserved. A saved ChatGPT / Codex connection with
+a missing CLI shows the installation and API-provider options.
+
+After installing the Python package, run this check from the AiiDAlab environment
+that runs the notebook when using ChatGPT / Codex. It checks the actual resolver
+and the transport used by the assistant.
+
+```python
+import subprocess
+
+from aiidalab_ai_assistant.codex_client import find_codex
+
+cli = find_codex()
+print(cli)
+subprocess.run([cli, "--version"], check=True, timeout=10)
+subprocess.run(
+    [cli, "app-server", "--stdio", "--help"],
+    check=True,
+    stdout=subprocess.DEVNULL,
+    timeout=10,
+)
+```
+
+For Linux ARM64, the verified release is
+[`0.171.0-alpha.13`](https://github.com/openai/codex/releases/tag/rust-v0.171.0-alpha.13).
+The official asset is `codex-aarch64-unknown-linux-musl.tar.gz`, with archive
+SHA-256 `6a1c5450cda493f3d316e7ffa6de98d24e9f03992efa6fd8884c057c0b13a4f0`.
+
+### Embedding
+
 The standalone entry point is start.py. Apps can embed the panel:
 
 ```python

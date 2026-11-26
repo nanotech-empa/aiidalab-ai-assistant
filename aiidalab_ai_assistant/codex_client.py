@@ -35,6 +35,9 @@ class ProviderNotice(str):
 def find_codex():
     if executable := shutil.which("codex"):
         return executable
+    local_cli = Path.home() / ".local/bin/codex"
+    if local_cli.is_file() and os.access(local_cli, os.X_OK):
+        return str(local_cli)
     matches = sorted(
         Path.home().glob(
             ".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"
@@ -43,7 +46,11 @@ def find_codex():
     )
     if matches:
         return str(matches[0])
-    raise AIServiceError("Codex is not installed in this AiiDAlab environment.")
+    raise AIServiceError(
+        "Codex is not installed in this AiiDAlab environment. "
+        "Use python install-empa-apps.py --with-codex, or select OpenAI API, "
+        "Anthropic API or CSCS Inference and enter its API key in Connection."
+    )
 
 
 class CodexAppServer:

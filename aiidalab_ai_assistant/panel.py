@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, urlparse
 import ipywidgets as ipw
 
 from .activity import ChatActivity
-from .codex_client import CodexAppServer, ProviderNotice
+from .client import AIServiceError
+from .codex_client import CodexAppServer, ProviderNotice, find_codex
 from .connections import ConnectionStore
 from .cscs import ENDPOINT as CSCS_ENDPOINT
 from .cscs import CSCSProvider, capabilities, model_note
@@ -329,7 +330,16 @@ class AssistantPanel(ipw.VBox):
 
     def _load_settings(self):
         settings = self.store.settings(self.service.session_id)
-        self.provider.value = settings.get("provider", "codex")
+        provider = settings.get("provider")
+        if provider is None:
+            try:
+                find_codex()
+            except AIServiceError:
+                provider = "openai"
+                self.connection.selected_index = 0
+            else:
+                provider = "codex"
+        self.provider.value = provider
         self.model.value = settings.get("model", "")
         self.endpoint.value = settings.get(
             "endpoint",
@@ -389,8 +399,9 @@ class AssistantPanel(ipw.VBox):
             "<small>Key saved locally for this provider and API address. "
             "Home and other apps reuse it.</small>"
             if saved
-            else "<small>Using a key saves it privately in this AiiDAlab instance "
-            "for reuse across apps. It is kept outside chat history.</small>"
+            else "<small>Enter this provider's API key, then click Refresh models. "
+            "The key is saved outside chat history for use across apps. "
+            "For ChatGPT / Codex, run <code>python install-empa-apps.py --with-codex</code>.</small>"
         )
         self.sign_in.disabled = self._busy or self._authenticating or self._connected
         self.sign_in.description = (
