@@ -44,7 +44,10 @@ def openbis_record_links(event):
             continue
         url = repair_record_url(url)
         identifier = row.get("permId") or row.get("identifier") or row.get("code", "")
-        name = row.get("NAME") or row.get("$name") or row.get("name") or row.get("code")
+        name = (
+            row.get("NAME") or row.get("$NAME") or row.get("$name")
+            or row.get("name") or row.get("code")
+        )
         label = f"{name} · {identifier}" if name and name != identifier else identifier
         record_type = row.get("type")
         if isinstance(record_type, str) and record_type:

@@ -4,6 +4,14 @@ Use `openbis_guide` to read this how-to and the installed app's schema, molecula
 search and simulation documentation. This guide is versioned with the assistant.
 Use `openbis_status`, `openbis_schema`, `openbis_search` and
 `openbis_recent_activity` for current evidence. When registered, the app-owned
+To retrieve a saved STM simulation, use `openbis_search` with
+`type_code=SPM_SIMULATION`, check `SPM_MODES` and the molecule and surface, and
+identify the linked `AIIDA_NODE`. Carry the simulation permID in
+`openbis_open_gui` with `workflow="import_simulations"` and
+`simulation_permid=<permID>`. Open **Import simulations** with that record
+selected, then let the user click **Import into AiiDA** and follow the form's
+result link. The source AiiDA PK is specific to the sender's profile.
+
 `openbis_search_materials` and `openbis_relationships` provide typed lab queries
 and bounded provenance traversal. Never treat Git documentation
 as an inventory of the connected database.
