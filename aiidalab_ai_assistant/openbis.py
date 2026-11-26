@@ -508,12 +508,54 @@ def guide(topic="workflows", start=0, length=12000):
 
 
 @_guard
-def open_gui(workflow):
+def open_gui(workflow, simulation_permid=""):
     notebook, tab = ROUTES[workflow]
     if not (APP / notebook).is_file():
         return {"error": "The openBIS application is not installed."}
+    url = "/apps/apps/aiidalab-openbis/" + notebook
+    if simulation_permid:
+        if workflow != "import_simulations":
+            return {"error": "A simulation selection is only supported for import."}
+        if not re.fullmatch(r"[0-9]+-[0-9]+", simulation_permid):
+            return {"error": "Use the exact simulation permID returned by openBIS."}
+        client = connect()
+        simulations = _search(client, "objects", identifier=simulation_permid)["items"]
+        if len(simulations) != 1 or simulations[0].get("permId") != simulation_permid:
+            return {
+                "error": "This simulation is not visible on the active openBIS connection."
+            }
+        record = simulations[0]
+        archive_id = record.get("AIIDA_NODE")
+        if not isinstance(archive_id, str) or not re.fullmatch(
+            r"[0-9]+-[0-9]+", archive_id
+        ):
+            return {"error": "This record has no linked AiiDA archive."}
+        archives = _search(
+            client, "objects", type_code="AIIDA_NODE", identifier=archive_id
+        )["items"]
+        if len(archives) != 1 or archives[0].get("permId") != archive_id:
+            return {
+                "error": "The linked AiiDA archive is not visible on the active openBIS connection."
+            }
+        selection = {
+            "simulation_permid": simulation_permid,
+            "openbis_instance": client.url.rstrip("/"),
+        }
+        return {
+            "url": url + "?" + urlencode(selection),
+            "label": "Open Import simulations",
+            "workflow": workflow,
+            "tab": tab,
+            "prefilled": True,
+            "simulation_permid": simulation_permid,
+            "archive_permid": archive_id,
+            "message": (
+                "The existing Import simulations form selects this record. "
+                "Click Import into AiiDA. Open the result link shown there after import."
+            ),
+        }
     return {
-        "url": "/apps/apps/aiidalab-openbis/" + notebook,
+        "url": url,
         "workflow": workflow,
         "tab": tab,
         "prefilled": False,
@@ -562,7 +604,10 @@ def register_openbis(registry):
         "codes to values (use *text* for contains). identifier accepts a permID "
         "or a full object identifier from parents/children. Follow parents to "
         "resolve a substance/crystal's ideal concept. related_to finds children "
-        "of an object or its datasets. Follow pagination.",
+        "of an object or its datasets. For saved STM/STS simulations use "
+        "type_code=SPM_SIMULATION and check SPM_MODES, names and linked materials. "
+        "AIIDA_NODE is the archive record; retain the simulation permID for import. "
+        "Follow pagination.",
         object_schema(
             {
                 "kind": kind,
@@ -614,8 +659,13 @@ def register_openbis(registry):
     registry.add(
         "openbis_open_gui",
         "Return a link to the EXISTING GUI for creation, sample preparation, "
-        "measurement upload, or simulation import/export. Changes happen there. "
-        "No automatic writes or field prefilling.",
-        object_schema({"workflow": {"enum": list(ROUTES)}}, ["workflow"]),
+        "measurement upload, or simulation import/export. For import_simulations, "
+        "pass the exact selected openBIS simulation_permid from the search, "
+        "not the archive permID or source AiiDA PK. This preselects the simulation "
+        "and leaves the import button to the user.",
+        object_schema(
+            {"workflow": {"enum": list(ROUTES)}, "simulation_permid": string},
+            ["workflow"],
+        ),
         open_gui,
     )

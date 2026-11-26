@@ -2,7 +2,7 @@ import html
 import json
 import re
 from types import SimpleNamespace
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import pandas as pd
 import pytest
@@ -18,6 +18,42 @@ def frontend_view_data(url):
     # JSON.parse(decodeURIComponent(value)). parse_qs would conceal the bug.
     fields = dict(field.split("=", 1) for field in urlsplit(url).query.split("&"))
     return json.loads(unquote(fields["viewData"]))
+
+
+def test_openbis_import_link_keeps_simulation_and_validates_archive(monkeypatch, tmp_path):
+    monkeypatch.setattr(openbis, "APP", tmp_path)
+    (tmp_path / "3_import_export_simulations.ipynb").touch()
+    client = SimpleNamespace(url="https://example.org/openbis/")
+    monkeypatch.setattr(openbis, "connect", lambda: client)
+    simulation, archive = "20261126131236981-4292", "20261126131229794-4287"
+    records = {
+        simulation: {"permId": simulation, "type": "SPM_SIMULATION", "AIIDA_NODE": archive},
+        archive: {"permId": archive, "type": "AIIDA_NODE"},
+    }
+    calls = []
+
+    def search(connection, kind, *, identifier, type_code=""):
+        assert connection is client and kind == "objects"
+        calls.append((identifier, type_code))
+        return {"items": [records[identifier]] if identifier in records else []}
+
+    monkeypatch.setattr(openbis, "_search", search)
+    registry = ToolRegistry()
+    openbis.register_openbis(registry)
+    args = {"workflow": "import_simulations", "simulation_permid": simulation}
+    result = registry.call("openbis_open_gui", args)
+    url = urlsplit(result["url"])
+    assert url.path == "/apps/apps/aiidalab-openbis/3_import_export_simulations.ipynb"
+    assert parse_qs(url.query) == {
+        "simulation_permid": [simulation],
+        "openbis_instance": ["https://example.org/openbis"],
+    }
+    assert calls == [(simulation, ""), (archive, "AIIDA_NODE")]
+    assert result["archive_permid"] == archive and result["prefilled"]
+    assert "error" in registry.call("openbis_open_gui", args | {"simulation_permid": archive})
+    assert "error" in registry.call("openbis_open_gui", args | {"workflow": "export_simulations"})
+    del records[archive]
+    assert "error" in registry.call("openbis_open_gui", args)
 
 
 @pytest.mark.parametrize("legacy", [False, True])
