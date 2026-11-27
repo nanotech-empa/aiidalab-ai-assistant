@@ -314,7 +314,9 @@ class StructureTools:
             "Load an AiiDA StructureData/CifData UUID or local PK into the "
             "visible AiiDA database importer using its PK/load controls, "
             "preserving the original node and calculation history. "
-            "Does not modify the source or run a calculation.",
+            "Pass expected_revision from the current app_get_state, then inspect "
+            "the returned form state. Does not modify the source or run "
+            "a calculation.",
             {**revision, "identifier": {"type": "string", "maxLength": 100}},
             ["identifier", "expected_revision"],
             self.load_structure,

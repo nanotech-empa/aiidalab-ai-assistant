@@ -258,7 +258,9 @@ class FormAdapter:
         add(
             "app_update_draft",
             (
-                "Update only the declared visible fields with a fresh revision. "
+                "Edit visible draft fields using the latest expected_revision. "
+                "Change a layout control such as UKS or a model by itself. "
+                "Read the rebuilt form and use its revision for dependent fields. "
                 "Does not submit or certify scientific validity."
             ),
             object_schema(

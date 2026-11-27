@@ -106,3 +106,74 @@ def test_messages_only_reports_visible_diagnostics():
     assert messages([group]) == ["wrong syntax"]
     group.layout.display = "none"
     assert messages([group]) == []
+
+
+def test_uks_layout_edit_then_spin_row_preserves_revision_and_submission_guards():
+    def setup():
+        uks = ipw.Checkbox(value=False, description="UKS")
+        fields = {"uks": uks, "charge": ipw.IntText(value=0)}
+        add_row = ipw.Button(description="Add spin guess")
+        submit = ipw.Button(description="Submit STM")
+        submitted = []
+        submit.on_click(lambda _: submitted.append(True))
+
+        def rebuild(change):
+            fields.update(
+                uks=ipw.Checkbox(value=change["new"], description="UKS"),
+                charge=ipw.IntText(value=0),
+                multiplicity=ipw.IntText(value=1),
+            )
+
+        def add_spin_row(_):
+            fields.update(atom=ipw.IntText(value=1), spin=ipw.IntText(value=0))
+
+        uks.observe(rebuild, names="value")
+        add_row.on_click(add_spin_row)
+        adapter = GuidedFormAdapter(
+            "surfaces",
+            lambda: dict(fields),
+            draft_buttons=lambda: {"add_spin": add_row} if fields["uks"].value else {},
+            execution_buttons=lambda: {"submit": submit},
+        )
+        registry = ToolRegistry()
+        adapter.register(registry)
+        return registry, submitted
+
+    def update(registry, revision, **fields):
+        return registry.call(
+            "app_update_draft", {"expected_revision": revision, "fields": fields}
+        )
+
+    unsafe, submitted = setup()
+    state = unsafe.call("app_get_state", {})
+    mixed = update(unsafe, state["revision"], uks=True, charge=0)
+    assert mixed["error"] == "The model changed its controls. Read the form again."
+    assert unsafe.call("app_get_state", {})["fields"] == {
+        "uks": True,
+        "charge": 0,
+        "multiplicity": 1,
+    }
+    assert submitted == []
+
+    registry, submitted = setup()
+    state = registry.call("app_get_state", {})
+    changed = update(registry, state["revision"], uks=True)
+    assert changed["status"] == "draft_updated"
+    stale = update(registry, state["revision"], multiplicity=2)
+    assert "The visible form changed" in stale["error"]
+
+    added = registry.call(
+        "app_prepare_action",
+        {"action": "add_spin", "expected_revision": changed["state"]["revision"]},
+    )
+    assert added["status"] == "button_callback_returned"
+    drafted = update(registry, added["state"]["revision"], multiplicity=2, atom=13, spin=1)
+    assert drafted["state"]["fields"] == {
+        "uks": True,
+        "charge": 0,
+        "multiplicity": 2,
+        "atom": 13,
+        "spin": 1,
+    }
+    assert submitted == []
+    assert registry.pending == {}
