@@ -237,9 +237,11 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
 
     registry.add(
         "inspect_result_array",
-        "Read stored numeric NPZ/NPY result arrays without solving. Select a "
-        "FolderData/SinglefileData UUID from process outputs; filename is relative "
-        "to its AiiDA repository. First omit array_name for names/shapes/dtypes, "
+        "Read stored numeric NPZ/NPY result arrays when values are needed. "
+        "File limit 8 MiB, uncompressed limit 32 MiB. Use saved input metadata "
+        "for form setup. Select a FolderData/SinglefileData UUID from process "
+        "outputs. Use its relative repository filename. "
+        "First omit array_name for names/shapes/dtypes, "
         "then read one named array in C-order slices. Default limit 50, maximum "
         "200 values; follow next_offset. Read units and scientific meaning from "
         "linked metadata. Never use text repo cat on binary arrays.",
@@ -342,7 +344,8 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         (
             "Inspect AiiDA using verdi arguments (no shell). "
             "Supports process/node/code/computer/group/daemon "
-            "inspection and --help."
+            "inspection and --help. Use ['node', 'attributes', '<PK or UUID>'] "
+            "to read the stored values of an AiiDA Dict."
         ),
         object_schema({"arguments": {"type": "array", "items": string}}, ["arguments"]),
         run_verdi,

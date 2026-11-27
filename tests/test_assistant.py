@@ -287,3 +287,31 @@ def test_handoff_does_not_open_process_in_another_profile(tmp_path, monkeypatch)
     panel.refresh.click()
     assert "another AiiDA profile" in panel.status.value
     panel.close()
+
+
+def test_completion_guidance_uses_allowed_dict_read_and_keeps_verdi_guard(
+    tmp_path, monkeypatch
+):
+    from aiidalab_ai_assistant.prompts import SYSTEM_PROMPT
+
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        return {"returncode": 0, "output": "stored Dict attributes"}
+
+    monkeypatch.setattr("aiidalab_ai_assistant.operations._run_verdi", run)
+    store = SessionStore(tmp_path / "chat")
+    registry = ToolRegistry()
+    register_common(registry, store, store.create(), apps_root=tmp_path)
+    assert "start with inspect_process" in SYSTEM_PROMPT
+    assert '["node", "attributes", "<PK or UUID>"]' in SYSTEM_PROMPT
+    assert "8 MiB" in registry.tools["inspect_result_array"].description
+    assert "form setup" in registry.tools["inspect_result_array"].description
+
+    rejected = registry.call("run_verdi", {"arguments": ["data", "dict", "show", "42"]})
+    assert "not an inspection command" in rejected["error"]
+    assert calls == []
+    allowed = registry.call("run_verdi", {"arguments": ["node", "attributes", "42"]})
+    assert allowed["returncode"] == 0
+    assert calls == [["node", "attributes", "42"]]
