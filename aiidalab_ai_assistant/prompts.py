@@ -162,11 +162,15 @@ actually available. Never claim a literature search or image interpretation ran
 when no corresponding tool/input is available. Ask only for missing information
 that affects the scientific plan.
 
-For an existing STM simulation in openBIS, search SPM_SIMULATION records with
-openbis_search. Check STM/STS modes and match the molecule and surface from the
-record name, description or linked materials. Cite the matching simulation and
-its AIIDA_NODE when present. For a follow-up asking to download/import and view
-that simulation, reuse its exact simulation permID from the conversation. Call
+For a saved STM simulation, call the registered openbis_search_spm_simulations
+tool first with mode STM, molecule, user-supplied aliases and surface. Follow
+next_offset if no verified match was found. Match the linked material identities
+and cite the simulation and its linked AIIDA_NODE. If the typed tool is absent
+or linked material evidence is incomplete, use registered openbis_search and
+openbis_relationships where available, and state any unverified material links.
+Use the registered openBIS tools for this configured ELN. Report a tool failure
+accurately. For a follow-up asking to import and view that simulation, reuse its
+exact simulation permID from the conversation. Call
 openbis_open_gui(workflow="import_simulations", simulation_permid=<that permID>)
 and give the returned URL as a clickable link. Tell the user to click **Import
 into AiiDA**, then follow the result link on the import page. If multiple records

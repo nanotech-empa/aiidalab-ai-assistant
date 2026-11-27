@@ -2,6 +2,7 @@
 
 import json
 import os
+import platform
 import queue
 import re
 import shutil
@@ -32,29 +33,101 @@ class ProviderNotice(str):
         return cls(message + " You can wait, or press Stop and choose another model.")
 
 
+def _runtime_dir(executable):
+    path = Path(executable).resolve()
+    if path.name != "codex.js":
+        return path.parent
+
+    # The official npm launcher resolves its native executable from vendor/.
+    machine = platform.machine().lower()
+    arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine)
+    if platform.system() != "Linux" or arch not in {"aarch64", "x86_64"}:
+        return path.parent
+
+    alias = "arm64" if arch == "aarch64" else "x64"
+    try:
+        manifest = subprocess.check_output(
+            [
+                "node",
+                "-p",
+                "require.resolve(process.argv[1], {paths: [process.argv[2]]})",
+                f"@openai/codex-linux-{alias}/package.json",
+                str(path.parent),
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        package = path.parent.parent
+    else:
+        package = Path(manifest).parent
+    return package / "vendor" / f"{arch}-unknown-linux-musl" / "bin"
+
+
+def validate_codex(executable):
+    """Check the runtime before model discovery, login or sending a chat turn."""
+    try:
+        description = subprocess.check_output(
+            [executable, "--version"], text=True, stderr=subprocess.DEVNULL, timeout=5
+        ).strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AIServiceError(
+            "Could not start the Codex CLI. Check the official installation."
+        ) from error
+    match = re.fullmatch(r"codex-cli (\d+)\.(\d+)\.(\d+)[^\s]*", description)
+    if not match:
+        raise AIServiceError(
+            "Unrecognized Codex CLI version. Check the official installation."
+        )
+    if tuple(map(int, match.groups())) >= (0, 171, 0):
+        host = _runtime_dir(executable) / "codex-code-mode-host"
+        if not host.is_file() or not os.access(host, os.X_OK):
+            raise AIServiceError(
+                f"Codex runtime incomplete at {executable}. The required "
+                "codex-code-mode-host executable is missing or not executable. "
+                "Install the matching full official Codex package, "
+                "or choose an API provider."
+            )
+    return description
+
+
 def find_codex():
-    if executable := shutil.which("codex"):
-        return executable
-    local_cli = Path.home() / ".local/bin/codex"
-    if local_cli.is_file() and os.access(local_cli, os.X_OK):
-        return str(local_cli)
-    matches = sorted(
-        Path.home().glob(
-            ".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"
+    candidates = (
+        shutil.which("codex"),
+        Path.home() / ".local/bin/codex",
+        *sorted(
+            Path.home().glob(
+                ".vscode-server/extensions/openai.chatgpt-*/bin/linux-*/codex"
+            ),
+            reverse=True,
         ),
-        reverse=True,
     )
-    if matches:
-        return str(matches[0])
+    problems = []
+    for path in dict.fromkeys(Path(value) for value in candidates if value):
+        if not path.is_file() or not os.access(path, os.X_OK):
+            continue
+        try:
+            validate_codex(str(path))
+        except AIServiceError as error:
+            problems.append(error)
+        else:
+            return str(path)
+    if problems:
+        raise problems[0]
     raise AIServiceError(
         "Codex is not installed in this AiiDAlab environment. "
-        "Use python install-empa-apps.py --with-codex, or select OpenAI API, "
-        "Anthropic API or CSCS Inference and enter its API key in Connection."
+        "Choose an API provider or install Codex with the EMPA setup's "
+        "--with-codex option."
     )
 
 
 class CodexAppServer:
     def __init__(self, executable=None, timeout=30):
+        if executable is None:
+            executable = find_codex()
+        else:
+            validate_codex(executable)
         self.timeout = timeout
         self._next_id = 0
         self._pending = {}
@@ -65,7 +138,7 @@ class CodexAppServer:
         self._closed = threading.Event()
         self._thread_id = None
         self._process = subprocess.Popen(
-            [executable or find_codex(), "app-server", "--stdio"],
+            [executable, "app-server", "--stdio"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
