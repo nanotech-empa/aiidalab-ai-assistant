@@ -27,9 +27,71 @@ def test_resolve_user_cli_when_kernel_path_lacks_local_bin(tmp_path, monkeypatch
     with pytest.raises(AIServiceError, match="not installed"):
         codex_client.find_codex()
     local.chmod(0o755)
+    monkeypatch.setattr(
+        codex_client.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "codex-cli 0.170.0",
+    )
     assert codex_client.find_codex() == str(local)
-    monkeypatch.setattr(codex_client.shutil, "which", lambda _: "/cli-on-path/codex")
-    assert codex_client.find_codex() == "/cli-on-path/codex"
+    preferred = tmp_path / "preferred" / "codex"
+    preferred.parent.mkdir()
+    preferred.touch(mode=0o755)
+    monkeypatch.setattr(codex_client.shutil, "which", lambda _: str(preferred))
+    assert codex_client.find_codex() == str(preferred)
+
+
+def test_incomplete_runtime_is_detected_before_app_server_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    binary_dir = tmp_path / "bundle/bin"
+    binary_dir.mkdir(parents=True)
+    cli = binary_dir / "codex"
+    cli.touch(mode=0o755)
+    link = tmp_path / "codex"
+    link.symlink_to(cli)
+    monkeypatch.setattr(codex_client.shutil, "which", lambda _: str(link))
+    monkeypatch.setattr(
+        codex_client.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "codex-cli 0.171.0-alpha.13.2",
+    )
+    with pytest.raises(AIServiceError, match="codex-code-mode-host"):
+        codex_client.find_codex()
+    with pytest.raises(AIServiceError, match="codex-code-mode-host"):
+        CodexAppServer(executable=str(link))
+    host = binary_dir / "codex-code-mode-host"
+    host.touch()
+    with pytest.raises(AIServiceError, match="not executable"):
+        codex_client.find_codex()
+    host.chmod(0o755)
+    assert codex_client.find_codex() == str(link)
+
+
+@pytest.mark.parametrize("arch, alias", [("aarch64", "arm64"), ("x86_64", "x64")])
+def test_npm_cli_checks_its_resolved_linux_package(tmp_path, monkeypatch, arch, alias):
+    launcher = tmp_path / "codex/bin/codex.js"
+    launcher.parent.mkdir(parents=True)
+    launcher.touch(mode=0o755)
+    package = tmp_path / f"node_modules/@openai/codex-linux-{alias}"
+    binary_dir = package / "vendor" / f"{arch}-unknown-linux-musl" / "bin"
+    binary_dir.mkdir(parents=True)
+    monkeypatch.setattr(codex_client.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(codex_client.platform, "machine", lambda: arch)
+
+    def check_output(command, **kwargs):
+        if command == [str(launcher), "--version"]:
+            return "codex-cli 0.171.0-alpha.13"
+        assert command[:2] == ["node", "-p"]
+        assert command[-2:] == [
+            f"@openai/codex-linux-{alias}/package.json",
+            str(launcher.parent),
+        ]
+        return str(package / "package.json")
+
+    monkeypatch.setattr(codex_client.subprocess, "check_output", check_output)
+    with pytest.raises(AIServiceError, match="codex-code-mode-host"):
+        codex_client.validate_codex(str(launcher))
+    (binary_dir / "codex-code-mode-host").touch(mode=0o755)
+    assert codex_client.validate_codex(str(launcher)) == "codex-cli 0.171.0-alpha.13"
 
 
 @pytest.mark.parametrize(
