@@ -2,7 +2,8 @@
 
 Credentials belong to the ELN connector configuration, never to tool arguments.
 pyBIS 6.9.1 prints authenticated payloads on some errors, so its transport is
-replaced locally with a bounded, silent, read-only JSON-RPC transport.
+replaced locally with a bounded, silent transport. Only reviewed result and
+draft actions can request a scoped create operation.
 """
 
 import hashlib
@@ -11,7 +12,15 @@ import re
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
-from urllib.parse import quote, unquote, unquote_plus, urlencode, urlsplit, urlunsplit
+from urllib.parse import (
+    quote,
+    unquote,
+    unquote_plus,
+    urlencode,
+    urljoin,
+    urlsplit,
+    urlunsplit,
+)
 
 from .tools import object_schema
 
@@ -72,23 +81,36 @@ def _configuration():
     return url, entry["token"]
 
 
-def connect():
+def connect(*, creation_type=None):
     """One client per operation; no global client, token cache or session files."""
     import requests
     from pybis import Openbis
     from pybis.utils import assign_jackson_ids
 
+    if creation_type not in {None, "RESULT", "DRAFT"}:
+        raise ValueError("Unsupported assistant creation type.")
     url, token = _configuration()
     origin = urlsplit(url)
 
-    class ReadClient(Openbis):
+    class AssistantClient(Openbis):
         def _post_request_full_url(self, full_url, request):
             target = urlsplit(full_url)
             method = request["method"]
             if (target.scheme, target.netloc) != (origin.scheme, origin.netloc):
                 raise ValueError("openBIS read destination differs from configuration.")
             if not method.startswith(("get", "search")) and method != "isSessionActive":
-                raise ValueError("The assistant connection only supports inspection.")
+                if not (
+                    creation_type
+                    and method == "createSamples"
+                    and full_url == urljoin(self.url, self.as_v3)
+                    and len(request["params"]) == 2
+                    and len(request["params"][1]) == 1
+                    and request["params"][1][0].get("typeId", {}).get("permId")
+                    == creation_type
+                ):
+                    raise ValueError(
+                        "This operation is outside the assistant connection scope."
+                    )
             payload = dict(request, id="assistant", jsonrpc="2.0")
             for param in payload["params"]:
                 assign_jackson_ids(param)
@@ -104,10 +126,10 @@ def connect():
             result = response.json()
             if "error" in result or "result" not in result:
                 # Server messages may include credentials or authenticated requests.
-                raise RuntimeError("openBIS could not complete this read request.")
+                raise RuntimeError("openBIS could not complete this request.")
             return result["result"]
 
-    return ReadClient(url, token=token, use_cache=False)
+    return AssistantClient(url, token=token, use_cache=False)
 
 
 def _clean(value):
@@ -286,13 +308,21 @@ def repair_record_url(url):
     return urlunsplit(parts._replace(query=query))
 
 
+def session_user(client):
+    result = client._post_request(
+        client.as_v3, {"method": "getSessionInformation", "params": [client.token]}
+    )
+    return result["userName"]
+
+
 @_guard
 def status():
     client = connect()
     return _evidence(
         client,
         connected=True,
-        operations="Inspection and links to existing GUIs; no assistant writes.",
+        user_name=session_user(client),
+        operations="Inspection, application links and explicitly reviewed actions.",
         app_installed=(APP / "3_import_export_simulations.ipynb").is_file(),
     )
 
@@ -522,7 +552,9 @@ def open_gui(workflow, simulation_permid=""):
         simulations = _search(client, "objects", identifier=simulation_permid)["items"]
         if len(simulations) != 1 or simulations[0].get("permId") != simulation_permid:
             return {
-                "error": "This simulation is not visible on the active openBIS connection."
+                "error": (
+                    "This simulation is not visible on the active openBIS connection."
+                )
             }
         record = simulations[0]
         archive_id = record.get("AIIDA_NODE")
@@ -535,7 +567,10 @@ def open_gui(workflow, simulation_permid=""):
         )["items"]
         if len(archives) != 1 or archives[0].get("permId") != archive_id:
             return {
-                "error": "The linked AiiDA archive is not visible on the active openBIS connection."
+                "error": (
+                    "The linked AiiDA archive is not visible on the active openBIS "
+                    "connection."
+                )
             }
         selection = {
             "simulation_permid": simulation_permid,
@@ -551,7 +586,7 @@ def open_gui(workflow, simulation_permid=""):
             "archive_permid": archive_id,
             "message": (
                 "The existing Import simulations form selects this record. "
-                "Click Import into AiiDA. Open the result link shown there after import."
+                "Click Import into AiiDA. Then open the result link shown there."
             ),
         }
     return {
@@ -579,6 +614,13 @@ def register_openbis(registry):
             raise
     else:
         register_tools(registry)
+    try:
+        from aiida_openbis.assistant_actions import register_actions
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"aiida_openbis", "aiida_openbis.assistant_actions"}:
+            raise
+    else:
+        register_actions(registry)
     string = {"type": "string", "maxLength": 500}
     kind = {"enum": list(KINDS)}
     paging = {

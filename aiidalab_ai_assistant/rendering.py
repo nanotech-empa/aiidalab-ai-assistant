@@ -21,6 +21,10 @@ def action_title(tool, args, review):
             "NEB continuation" if review.get("operation") == "continue_neb" else "rerun"
         )
         return f"Submit {kind} from {source}".strip()
+    if tool == "openbis_create_stm_result":
+        return "Create STM comparison result"
+    if tool == "openbis_create_publication_draft":
+        return "Create publication draft"
     return str(args.get("action", tool)).replace("_", " ").capitalize()
 
 
@@ -44,10 +48,22 @@ def action_receipt(tool, args, result):
             + " · "
             + str(result.get("status", "completed")).replace("_", " ")
         )
+    record = result.get("record") or {}
+    record_url = record.get("url", "")
+    link = (
+        f'<p><a href="{html.escape(repair_record_url(record_url), quote=True)}" '
+        'target="_blank" rel="noopener noreferrer">Open in openBIS · '
+        + html.escape(record.get("name") or record["permId"])
+        + "</a></p>"
+        if record_url and urlparse(record_url).scheme == "https"
+        else ""
+    )
     return (
         '<div class="assistant-action-result"><b>'
         + html.escape(title)
-        + "</b><details><summary>Technical details</summary>"
+        + "</b>"
+        + link
+        + "<details><summary>Technical details</summary>"
         + '<pre style="white-space:pre-wrap">'
         + html.escape(json.dumps(result, indent=2, ensure_ascii=False))
         + "</pre></details></div>"

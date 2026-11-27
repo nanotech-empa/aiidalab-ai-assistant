@@ -20,14 +20,20 @@ def frontend_view_data(url):
     return json.loads(unquote(fields["viewData"]))
 
 
-def test_openbis_import_link_keeps_simulation_and_validates_archive(monkeypatch, tmp_path):
+def test_openbis_import_link_keeps_simulation_and_validates_archive(
+    monkeypatch, tmp_path
+):
     monkeypatch.setattr(openbis, "APP", tmp_path)
     (tmp_path / "3_import_export_simulations.ipynb").touch()
     client = SimpleNamespace(url="https://example.org/openbis/")
     monkeypatch.setattr(openbis, "connect", lambda: client)
     simulation, archive = "20261126131236981-4292", "20261126131229794-4287"
     records = {
-        simulation: {"permId": simulation, "type": "SPM_SIMULATION", "AIIDA_NODE": archive},
+        simulation: {
+            "permId": simulation,
+            "type": "SPM_SIMULATION",
+            "AIIDA_NODE": archive,
+        },
         archive: {"permId": archive, "type": "AIIDA_NODE"},
     }
     calls = []
@@ -50,8 +56,12 @@ def test_openbis_import_link_keeps_simulation_and_validates_archive(monkeypatch,
     }
     assert calls == [(simulation, ""), (archive, "AIIDA_NODE")]
     assert result["archive_permid"] == archive and result["prefilled"]
-    assert "error" in registry.call("openbis_open_gui", args | {"simulation_permid": archive})
-    assert "error" in registry.call("openbis_open_gui", args | {"workflow": "export_simulations"})
+    assert "error" in registry.call(
+        "openbis_open_gui", args | {"simulation_permid": archive}
+    )
+    assert "error" in registry.call(
+        "openbis_open_gui", args | {"workflow": "export_simulations"}
+    )
     del records[archive]
     assert "error" in registry.call("openbis_open_gui", args)
 
@@ -163,6 +173,46 @@ def test_transport_rejects_writes_and_cross_origin(monkeypatch):
         with pytest.raises(ValueError):
             client._post_request_full_url(url, {"method": method, "params": []})
     assert len(calls) == 1
+
+
+def test_write_connection_allows_one_reviewed_type_only(monkeypatch):
+    from urllib.parse import urljoin
+
+    posted = []
+
+    def post(url, **kwargs):
+        posted.append(kwargs["json"]["method"])
+        return SimpleNamespace(status_code=200, json=lambda: {"result": True})
+
+    monkeypatch.setattr("requests.post", post)
+    client = openbis.connect(creation_type="RESULT")
+    endpoint = urljoin(client.url, client.as_v3)
+    baseline = len(posted)
+    for method, type_code, count in (
+        ("createSamples", "DRAFT", 1),
+        ("createSamples", "RESULT", 2),
+        ("updateSampleTypes", "RESULT", 1),
+    ):
+        with pytest.raises(ValueError):
+            client._post_request_full_url(
+                endpoint,
+                {
+                    "method": method,
+                    "params": [
+                        client.token,
+                        [{"typeId": {"permId": type_code}} for _ in range(count)],
+                    ],
+                },
+            )
+    assert len(posted) == baseline
+    state = client._post_request_full_url(
+        endpoint,
+        {
+            "method": "createSamples",
+            "params": [client.token, [{"typeId": {"permId": "RESULT"}}]],
+        },
+    )
+    assert state is True and posted[-1] == "createSamples"
 
 
 def test_server_filters_pagination_plain_data_and_redaction(monkeypatch):
@@ -394,7 +444,11 @@ def test_gui_route_never_creates_records_or_claims_prefill(tmp_path, monkeypatch
     (tmp_path / "3_import_export_simulations.ipynb").touch()
     registry = ToolRegistry()
     openbis.register_openbis(registry)
-    assert not any(tool.action for tool in registry.tools.values())
+    assert not registry.tools["openbis_open_gui"].action
+    assert {tool.name for tool in registry.tools.values() if tool.action} <= {
+        "openbis_create_stm_result",
+        "openbis_create_publication_draft",
+    }
     result = registry.call("openbis_open_gui", {"workflow": "export_simulations"})
     assert result["url"].endswith("/3_import_export_simulations.ipynb")
     assert result["tab"] == "Export simulations"

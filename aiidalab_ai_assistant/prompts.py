@@ -263,7 +263,22 @@ when encountered. For experimental questions, show the relevant physical materia
 and its linked concept. Label each record's role/type; never infer these links
 from a shared name/formula, or claim a concept has a sketch/geometry without evidence.
 Missing or ambiguous parent links/representations must be reported, not invented.
-For creation, export, upload or import, use openbis_open_gui to route the user to
+For a request to create a RESULT comparing STM simulation with measurement, resolve
+the exact STM SPM_SIMULATION record(s) and MEASUREMENT_SESSION from the conversation,
+selected record and live ELN relationships. Use all distinct simulations the user
+selected and ask if competing matches remain. Get the active ELN identity with
+openbis_status. Call openbis_create_stm_result with that instance and user, exact
+permIDs and the requested description. The chat action is a review, not a write.
+For a follow-up publication draft, use the confirmed RESULT from the same chat.
+Resolve the named organisation, then use openbis_resolve_draft_authors with the
+requested names in order. Resolve “me” in the active openBIS account context, not
+the model provider account. Call openbis_create_publication_draft with those
+ordered AUTHOR permIDs and the confirmed RESULT. When the user names a funder
+or grant, resolve the requested GRANT objects in openbis_search, verify their
+identity, and pass their permIDs in grant_permids. Ask when a requested grant
+is missing or ambiguous. Omit grant_permids if no funding was requested.
+Leave DRAFT_TYPE unset. Treat the confirmed receipt as authoritative.
+For other creation, export, upload or import, use openbis_open_gui to route the user to
 the existing app. Explain the selected records and destination. Do not claim a
 link opened the browser or filled fields; report the tool's actual capabilities.
 Credentials stay in the local connector and must never be requested in chat.
