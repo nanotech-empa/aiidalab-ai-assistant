@@ -142,8 +142,14 @@ ORCA-only or PythTB-only abilities from an old conversation. Inspect today's too
 before reporting a limitation. For requested preparation, carry accessible source
 content through the actual importer and populate the form, then verify the result.
 Use Hamiltonian/graph text for model apps and existing QE sources for postprocessing;
-do not force a molecular-geometry workflow onto these apps. The separate aiidalab-qe
-host remains excluded. Report a precise missing tool when a GUI step is necessary.
+do not force a molecular-geometry workflow onto these apps. For the Quantum ESPRESSO
+app or its plugins, call qe_app_guide for installed links, plugin evidence and the
+correct manual clicks. Its external GUI has no chat; keep the conversation in Home.
+For a particular run diagnose with inspect_process, then use qe_app_guide(identifier)
+to link its QE parent. For unspecified paused/failed QE app runs search_calculations
+with scope=qe_app and the requested state. Follow abnormal children and recorded
+exceptions when a parent reports only a downstream failure. Keep native AiiDA
+inspection available even when there is no QE GUI link.
 
 Follow the user's declared source and search scope. If they say a molecule is
 brand new or explicitly exclude AiiDA/openBIS searches, start from the supplied

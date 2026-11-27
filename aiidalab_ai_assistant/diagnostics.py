@@ -14,6 +14,13 @@ NAMED_PK_IN_TEXT = re.compile(
     r"\b(?:process|calculation|workflow|workchain|node)\s+(?:pk\s*)?#?\s*(\d+)\b",
     re.IGNORECASE,
 )
+FAILED_STATES = [
+    {"attributes.process_state": "excepted"},
+    {
+        "attributes.process_state": "finished",
+        "attributes.exit_status": {"or": [{">": 0}, {"<": 0}]},
+    },
+]
 
 
 def validate_identifier(value: str) -> str:
@@ -104,6 +111,7 @@ def _process_snapshot(identifier, child_limit, log_limit):
     computer = getattr(node, "computer", None)
     caller = node.caller
     result = {
+        "pk": node.pk,
         "uuid": node.uuid,
         "label": node.label,
         "process_label": node.process_label,
@@ -131,6 +139,8 @@ def _process_snapshot(identifier, child_limit, log_limit):
             else None
         ),
     }
+    if node.is_excepted and node.exception:
+        result["exception_tail"] = node.exception[-1600:]
     if isinstance(node, orm.CalcJobNode):
         calc_state = node.get_state()
         scheduler_state = node.get_scheduler_state()
@@ -194,16 +204,15 @@ def _process_snapshot(identifier, child_limit, log_limit):
 
     all_children = children({})
     total = all_children.count()
-    unfinished = children(
-        {"attributes.process_state": {"in": ["created", "waiting", "running"]}}
-    )
-    ids = unfinished.limit(child_limit).all(flat=True)
-    if len(ids) < min(total, child_limit):
-        ids.extend(
-            children({"uuid": {"!in": ids}} if ids else {})
-            .limit(child_limit - len(ids))
-            .all(flat=True)
-        )
+    ids = []
+    active = {"attributes.process_state": {"in": ["created", "waiting", "running"]}}
+    abnormal = {"or": [*FAILED_STATES, {"attributes.process_state": "killed"}]}
+    priorities = (abnormal, active) if node.is_terminated else (active, abnormal)
+    for group in ({"attributes.paused": True}, *priorities, {}):
+        if len(ids) >= min(total, child_limit):
+            break
+        candidates = dict(group, uuid={"!in": ids}) if ids else group
+        ids.extend(children(candidates).limit(child_limit - len(ids)).all(flat=True))
     result["child_uuids"] = ids
     result["child_count"] = total
     result["children_truncated"] = total > len(ids)

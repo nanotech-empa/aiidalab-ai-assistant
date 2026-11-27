@@ -14,6 +14,8 @@ from aiida.tools.pytest_fixtures.configuration import (  # noqa: F401
 from plumpy import ProcessState
 
 from aiidalab_ai_assistant import connection_probe, diagnostics
+from aiidalab_ai_assistant.operations import search_processes
+from aiidalab_ai_assistant.qe import QE_PROCESS_TYPE, qe_link
 
 
 @pytest.fixture(scope="module")
@@ -118,6 +120,54 @@ def test_recent_logs_are_bounded_and_banner_is_not_authentication(computer):
     assert diagnostics._error_signals("Could not resolve hostname daint") == [
         "hostname_resolution"
     ]
+
+
+def test_no_paused_qe(aiida_config_factory, aiida_profile_factory, tmp_path):  # noqa: F811
+    with aiida_config_factory(tmp_path) as config, aiida_profile_factory(config):
+        assert search_processes(state="paused", scope="qe_app")["items"] == []
+
+
+def test_qe_search_and_gui_link_follow_callers_of_paused_calculation(computer):
+    root = orm.WorkChainNode(process_type=QE_PROCESS_TYPE).store()
+    root.set_process_state(ProcessState.WAITING)
+    sub = orm.WorkChainNode(process_type="test.property")
+    sub.base.links.add_incoming(root, link_type=LinkType.CALL_WORK, link_label="bands")
+    sub.store()
+    child = calculation(computer, sub)
+    child.pause()
+    unrelated = calculation(computer)
+    unrelated.pause()
+    listing = search_processes(state="paused", scope="qe_app")
+    assert [p["pk"] for p in listing["items"]] == [root.pk]
+    assert listing["items"][0]["state"] == "waiting"
+    assert not listing["items"][0]["paused"]
+    app = {"id": "qe", "workflow_pages": {"wizard": {"notebook": "qe.ipynb"}}}
+    for key in (root.uuid, child.uuid, str(child.pk)):
+        assert (
+            qe_link(app, "../", identifier=key)["url"] == f"../qe/qe.ipynb?pk={root.pk}"
+        )
+    with pytest.raises(ValueError, match="no calling QE"):
+        qe_link(app, "../", identifier=str(unrelated.pk))
+    child.unpause()
+    assert search_processes(state="paused", scope="qe_app")["total"] == 0
+
+
+def test_qe_failure_links_parent_exit_to_earlier_excepted_child(computer):
+    root = orm.WorkChainNode(process_type=QE_PROCESS_TYPE, label="failure test").store()
+    root.set_process_state(ProcessState.FINISHED)
+    root.set_exit_status(409)
+    child = calculation(computer, root)
+    child.set_process_state(ProcessState.EXCEPTED)
+    child.set_exception("Required BXSF output was missing")
+    later = calculation(computer, root)
+    later.set_process_state(ProcessState.FINISHED)
+    later.set_exit_status(0)
+    result = diagnostics.inspect_process(root.uuid, max_nodes=2)
+    assert [p["pk"] for p in result["processes"]] == [root.pk, child.pk]
+    assert result["processes"][1]["exception_tail"] == child.exception
+    items = search_processes(query="failure test", state="failed", scope="qe_app")
+    assert [p["pk"] for p in items["items"]] == [root.pk]
+    assert child.pk in [p["pk"] for p in search_processes(state="failed")["items"]]
 
 
 def test_probe_opens_only_configured_transport_and_closes_it(

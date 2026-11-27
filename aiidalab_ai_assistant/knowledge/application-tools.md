@@ -13,7 +13,7 @@ the available reports do not establish the cause.
 
 Use list_apps to inspect installed capabilities. Use open_app with a calculation
 UUID to carry the conversation into its app. Return the exact navigation link.
-Pages start with an empty chat, including after reload. A navigation link
+Pages with embedded chat start with an empty chat, including after reload. A navigation link
 preselects its saved conversation; the user must press Continue to reopen it
 and attach its calculation selection. Saved chats remain available after
 restarting a notebook kernel unless the user deletes them.
@@ -183,7 +183,7 @@ Submit and Open in the native PythTB GUI. Model solvers and Surfaces/Nanoribbons
 model-chain submission buttons have reviewed execution tools where registered;
 the user's execution button is still required. Local PythTB/Model export preparation records
 already-computed results and opens the shared review form; only Export publishes.
-The aiidalab-qe host is excluded from this integration.
+For the external aiidalab-qe GUI use qe_app_guide from Home.
 
 The optional openBIS domain bridge adapts Fabio's typed material and relationship
 queries. Use openbis_search_materials and openbis_relationships when present,
@@ -201,6 +201,7 @@ apps. `search_structures` is shared, alongside calculation search, openBIS queri
 images, guides and provider web search. Use app import/edit tools to carry a found
 input into the form. For Model Hamiltonians use graph/Hamiltonian text and declared
 apply controls. For qe-postprocess use an existing QE source and its unfolding and
-plot controls; this is separate from the excluded aiidalab-qe host. Read the live
+plot controls. For the Quantum ESPRESSO wizard and its property plugins use
+qe_app_guide and keep the conversation in Home. Read the live
 registry before trusting an old conversation's claim that a tool is missing.
 The maintained capability table in docs/agents/README.md records exact boundaries.

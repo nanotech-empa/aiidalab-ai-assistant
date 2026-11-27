@@ -18,18 +18,42 @@ def profile_name():
     return profile.name
 
 
-def search_processes(query="", state="", limit=20, offset=0):
+def search_processes(query="", state="", limit=20, offset=0, scope="all"):
     from aiida import orm
 
     profile_name()
     filters = {}
+    if scope == "qe_app":
+        from .qe import QE_PROCESS_TYPE
+
+        filters["process_type"] = QE_PROCESS_TYPE
     if query:
         filters["or"] = [
             {"label": {"ilike": f"%{query}%"}},
             {"description": {"ilike": f"%{query}%"}},
         ]
-    if state == "paused":
+    if state == "paused" and scope == "qe_app":
+        from aiida.common.links import LinkType
+        from aiida.tools.graph.graph_traversers import traverse_graph
+
+        paused = (
+            orm.QueryBuilder()
+            .append(orm.ProcessNode, filters={"attributes.paused": True}, project="id")
+            .all(flat=True)
+        )
+        if paused:
+            ancestors = traverse_graph(
+                paused, links_backward=[LinkType.CALL_CALC, LinkType.CALL_WORK]
+            )["nodes"]
+            filters["id"] = {"in": list(ancestors)}
+        else:
+            filters["attributes.paused"] = True
+    elif state == "paused":
         filters["attributes.paused"] = True
+    elif state == "failed":
+        from .diagnostics import FAILED_STATES
+
+        filters["and"] = [{"or": FAILED_STATES}]
     elif state:
         filters["attributes.process_state"] = state
     qb = orm.QueryBuilder().append(
@@ -37,6 +61,7 @@ def search_processes(query="", state="", limit=20, offset=0):
         filters=filters,
         tag="p",
         project=[
+            "id",
             "uuid",
             "label",
             "process_type",
@@ -49,6 +74,7 @@ def search_processes(query="", state="", limit=20, offset=0):
     total = qb.count()
     rows = qb.order_by({"p": {"ctime": "desc"}}).offset(offset).limit(limit).all()
     keys = [
+        "pk",
         "uuid",
         "label",
         "process_type",
@@ -69,6 +95,7 @@ def search_processes(query="", state="", limit=20, offset=0):
     ]
     return {
         "profile": profile_name(),
+        "scope": scope,
         "total": total,
         "offset": offset,
         "items": items,
@@ -209,12 +236,22 @@ def discover_apps(apps_root=None):
             except (ValueError, OSError):
                 item["capability_error"] = "Assistant manifest could not be read"
         item["id"] = directory.name
+        package = cfg.get("metadata", "name", fallback="").lower().replace("_", "-")
+        if package == "aiidalab-qe":
+            from .qe import qe_pages
+
+            item.update(
+                external_qe=True,
+                assistant={"embedded": False},
+                workflow_pages=qe_pages(directory),
+            )
         result.append(item)
     return result
 
 
 def register_common(registry, store, sid, apps_url="../", apps_root=None):
     from .diagnostics import check_computer_connection, inspect_process
+    from .qe import qe_app_guide, qe_link
     from .rerun import register_rerun
     from .resources import register_resource_advice
     from .result_arrays import inspect_result_array
@@ -316,7 +353,9 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         "search_calculations",
         (
             "Search current AiiDA processes by label/description and"
-            " state. Paginated; use UUIDs."
+            " state. Failed includes excepted and finished with nonzero exit. "
+            "Scope qe_app returns QE app workflows, including waiting roots "
+            "with paused descendants when searching for paused runs."
         ),
         object_schema(
             {
@@ -331,8 +370,10 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
                         "excepted",
                         "killed",
                         "paused",
+                        "failed",
                     ]
                 },
+                "scope": {"enum": ["all", "qe_app"]},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100},
                 "offset": {"type": "integer", "minimum": 0},
             }
@@ -374,6 +415,17 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
         lambda: discover_apps(apps_root),
     )
 
+    registry.add(
+        "qe_app_guide",
+        "Guide users from Home through the Quantum ESPRESSO wizard and plugins. "
+        "Return installed page links, registered extensions and store metadata. "
+        "Pass an AiiDA process PK or UUID to link to its containing QE app workflow.",
+        object_schema({"identifier": string}),
+        lambda identifier="": qe_app_guide(
+            discover_apps(apps_root), apps_url, identifier
+        ),
+    )
+
     def open_app(app_id, process_uuid="", workflow=""):
         import uuid
 
@@ -381,6 +433,8 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
 
         apps = {app["id"]: app for app in discover_apps(apps_root)}
         app = apps[app_id]
+        if app.get("external_qe"):
+            return qe_link(app, apps_url, workflow or "wizard", process_uuid)
         if process_uuid:
             process_uuid = str(uuid.UUID(process_uuid))
         from aiidalab.config import AIIDALAB_APPS

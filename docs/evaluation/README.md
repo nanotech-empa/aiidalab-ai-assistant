@@ -3,7 +3,8 @@
 These opt-in cases target experienced researchers using the actual app chats.
 They test interpretation of saved evidence, not merely whether a tool returns
 success. They do not submit calculations, approve actions or publish data.
-The separate aiidalab-qe host is excluded; QE postprocessing has its own case.
+QE wizard guidance and AiiDA diagnostics run from Home. The separate QE
+postprocessing app has its own scientific acceptance case.
 
 Use an existing signed-in provider and the installed Python environment. The
 runner requires an already installed Playwright browser; it does not install
