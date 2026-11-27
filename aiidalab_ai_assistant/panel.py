@@ -46,8 +46,11 @@ def openbis_record_links(event):
         url = repair_record_url(url)
         identifier = row.get("permId") or row.get("identifier") or row.get("code", "")
         name = (
-            row.get("NAME") or row.get("$NAME") or row.get("$name")
-            or row.get("name") or row.get("code")
+            row.get("NAME")
+            or row.get("$NAME")
+            or row.get("$name")
+            or row.get("name")
+            or row.get("code")
         )
         label = f"{name} · {identifier}" if name and name != identifier else identifier
         record_type = row.get("type")
@@ -401,7 +404,8 @@ class AssistantPanel(ipw.VBox):
             if saved
             else "<small>Enter this provider's API key, then click Refresh models. "
             "The key is saved outside chat history for use across apps. "
-            "For ChatGPT / Codex, run <code>python install-empa-apps.py --with-codex</code>.</small>"
+            "For ChatGPT / Codex, run "
+            "<code>python install-empa-apps.py --with-codex</code>.</small>"
         )
         self.sign_in.disabled = self._busy or self._authenticating or self._connected
         self.sign_in.description = (
@@ -876,6 +880,15 @@ class AssistantPanel(ipw.VBox):
         question = question or "Please inspect the attached image."
         try:
             provider = self._client()
+            if isinstance(provider, CodexAppServer) and not provider.account():
+                self._connected = False
+                self.account_status.value = "Sign in to use ChatGPT"
+                self.connection.selected_index = 0
+                self._update_connection()
+                self.status.value = (
+                    "Sign in with ChatGPT in Connection, then press Send again."
+                )
+                return
             model, effort = self.model.value, self.effort.value
             if not model:
                 raise ValueError("Select a model first")

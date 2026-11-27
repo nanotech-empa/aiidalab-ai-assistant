@@ -16,6 +16,27 @@ result link. The source AiiDA PK is specific to the sender's profile.
 and bounded provenance traversal. Never treat Git documentation
 as an inventory of the connected database.
 
+## Record an STM comparison and a publication draft
+
+Use the active openBIS account reported by `openbis_status`. Resolve exact
+MEASUREMENT_SESSION and STM SPM_SIMULATION permIDs from the selected records
+and their material/measurement relationships. The
+`openbis_create_stm_result` action reviews the measurement's experiment,
+the parent records and the exact description. Use the chat button to create
+the RESULT. Its receipt links to the stored record.
+
+For a draft, retrieve the confirmed RESULT from the same conversation and
+resolve AUTHOR records with `openbis_resolve_draft_authors` using the exact
+organisation and author names. Preserve the order requested by the author.
+The `openbis_create_publication_draft` action stores those AUTHOR references
+in the ordered `DRAFT.AUTHORS` field and records RESULT as a parent. For requested
+funding, search the connected inventory for an existing GRANT, verify its name
+and funder, and pass its permID in `grant_permids`. The grant appears alongside
+the result in the draft's hierarchy graph. If the match is ambiguous, ask which
+grant the user means before submitting the action.
+The receipt verifies the order returned by openBIS. The workflow leaves
+`DRAFT_TYPE` empty and creates neither a PUBLICATION nor a GRANT.
+
 ## Understand the connected openBIS
 
 Start with the configured instance and the live types. openBIS calls its objects

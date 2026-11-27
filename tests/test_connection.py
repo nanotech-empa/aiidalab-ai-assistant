@@ -325,6 +325,59 @@ def test_signin_blocks_send_until_completion(tmp_path, monkeypatch):
     panel.close()
 
 
+def test_signed_out_codex_keeps_the_draft_and_prompts_for_login(tmp_path, monkeypatch):
+    panel = AssistantPanel(store=SessionStore(tmp_path), autoconnect=False)
+    panel.provider.value = "codex"
+    client = disconnected_client()
+    client.account = lambda: {}
+    client.close = lambda: None
+    panel._codex = client
+    panel._connected = True  # The session can expire after displaying Signed in.
+    panel.connection.selected_index = None
+    panel.model.options = ["chosen-model"]
+    panel.model.value = "chosen-model"
+    panel.question.value = "Keep this question"
+    attachment = {"name": "fixture.png"}
+    panel.image_drop.images.append(attachment)
+    monkeypatch.setattr(
+        panel, "_background", lambda callback: pytest.fail("Send started a turn")
+    )
+
+    panel._send_question(None)
+
+    assert panel.connection.selected_index == 0
+    assert not panel.sign_in.disabled
+    assert "Sign in with ChatGPT" in panel.status.value
+    assert panel.question.value == "Keep this question"
+    assert panel.image_drop.images == [attachment]
+    assert not panel.store.history(panel.service.session_id)
+    panel.close()
+
+
+@pytest.mark.parametrize("provider_name", ["codex", "openai", "anthropic", "cscs"])
+def test_ready_provider_still_queues_send(provider_name, tmp_path, monkeypatch):
+    panel = AssistantPanel(store=SessionStore(tmp_path), autoconnect=False)
+    panel.provider.value = provider_name
+    if provider_name == "codex":
+        client = disconnected_client()
+        client.account = lambda: {"type": "chatgpt"}
+        client.close = lambda: None
+        panel._codex = client
+    else:
+        monkeypatch.setattr(panel, "_client", object)
+    panel.model.options = ["chosen-model"]
+    panel.model.value = "chosen-model"
+    panel.question.value = "Send this question"
+    queued = []
+    monkeypatch.setattr(panel, "_background", queued.append)
+
+    panel._send_question(None)
+
+    assert len(queued) == 1
+    assert panel.question.value == ""
+    panel.close()
+
+
 def test_user_and_tool_evidence_are_visible_before_provider_finishes(
     tmp_path, monkeypatch
 ):
