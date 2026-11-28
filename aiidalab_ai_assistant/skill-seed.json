@@ -1,5 +1,5 @@
 {
-  "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
+  "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
   "skills": {
     "aiida-process-results": {
       "id": "aiida-process-results",
@@ -16,7 +16,7 @@
         "AiiDA"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
       "tree": "b693fec6717fa432f03cc94c8b25e4f0ad48dba9"
     },
     "aiidalab-app-workflows": {
@@ -34,7 +34,7 @@
         "AiiDAlab"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
       "tree": "7206fa2f3d3f96e8cbcdfa9b59b9c97298c5a290"
     },
     "openbis-records": {
@@ -52,7 +52,7 @@
         "openBIS"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
       "tree": "16e3f68cca482a249ec9be89db065b56d0b3ca1e"
     },
     "aiida-openbis-transfer": {
@@ -78,8 +78,8 @@
         "openBIS"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
-      "tree": "2841ebdecfa080233cf0dac832e20de443ce8b25"
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "bcf7858456cee541240619e112d8daa736bd29dd"
     },
     "aiidalab-quantum-workflows": {
       "id": "aiidalab-quantum-workflows",
@@ -106,7 +106,7 @@
         "managed-workflows-quickstart"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "3d9b78b8d34df92f2608c55388ecd6a38121e449",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
       "tree": "953df24f1e00b613c2c50c4aaea6520fd23df8ea"
     },
     "simulate-fermionic-systems": {

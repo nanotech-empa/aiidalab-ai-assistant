@@ -16,8 +16,6 @@ from pathlib import Path, PurePosixPath
 import yaml
 
 REPOS = {"empa": "nanotech-empa/aiida-aiidalab-dev", "qiskit": "Qiskit/skills"}
-INITIAL = "3d9b78b8d34df92f2608c55388ecd6a38121e449"
-DRAFT = "feature/assistant-skill-catalog"
 OID = re.compile("[0-9a-f]{40}")
 SLUG = re.compile("[a-z0-9][a-z0-9-]{0,79}")
 
@@ -210,19 +208,8 @@ class SkillCatalog:
     def refresh(self):
         with self.lock():
             sources = {k: Source(k, self.root / "sources") for k in REPOS}
-            ref = os.getenv("AIIDALAB_ASSISTANT_SKILLS_REF")
-            if ref:
-                current = resolve_catalog(sources, ref, self.snapshot())
-            else:
-                # During pilot the reviewed catalog lives on PR 78. Prefer main
-                # as soon as it supplies a catalog; never silently downgrade it.
-                main = sources["empa"].resolve("main")
-                has_catalog = any(
-                    p == "catalog.json" for p, *_ in sources["empa"].entries(main)
-                )
-                current = resolve_catalog(
-                    sources, main if has_catalog else DRAFT, self.snapshot()
-                )
+            ref = os.getenv("AIIDALAB_ASSISTANT_SKILLS_REF") or "main"
+            current = resolve_catalog(sources, ref, self.snapshot())
             atomic_json(self.root / "catalog.json", current)
             return current
 

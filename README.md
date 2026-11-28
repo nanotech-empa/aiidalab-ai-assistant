@@ -143,15 +143,12 @@ also discover and read relevant skills and their references during the turn.
 Missing Qiskit guidance can be offered individually. Scripts shipped in a
 package are retained as source files. The assistant's executable actions still
 come from the active app and its tools. Continuing the same conversation in
-another app retains the result UUID, ELN instance, selected sample permID and
-reviewed form revision. The native ORCA exporter requires an experiment and
-currently supports molecules and materials as related objects. It can show the
-requested physical sample as context. Publishing a physical SAMPLE link would
-require support in that form.
+another app retains the result UUID, ELN instance, selected experiment permID and
+reviewed form revision. The native review can open before an experiment is
+selected. Its type-specific links follow the scientific result and stored provenance.
 
-The starter catalog is pinned to EMPA PR 78 at
-`3d9b78b8d34df92f2608c55388ecd6a38121e449`. An update check uses the catalog on
-main when available, or its pilot branch. Qiskit packages resolve to the specific
+The starter catalog is pinned to EMPA main at
+`5d2579f3a3eef0ab6a64940b8c27bbde3655034c`. An update check reads main. Qiskit packages resolve to the specific
 upstream commit selected by that catalog. For a site-managed installation,
 set `AIIDALAB_ASSISTANT_EMPA_SKILLS_REPO` and
 `AIIDALAB_ASSISTANT_QISKIT_SKILLS_REPO` to trusted local Git mirrors that
