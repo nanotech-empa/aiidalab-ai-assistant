@@ -1,0 +1,203 @@
+{
+  "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+  "skills": {
+    "aiida-process-results": {
+      "id": "aiida-process-results",
+      "title": "Inspect calculation state, outputs and provenance",
+      "source": "empa",
+      "path": "skills/aiida-process-results",
+      "recommend_when": [
+        [
+          "aiida.inspect"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "AiiDA"
+      ],
+      "repository": "nanotech-empa/aiida-aiidalab-dev",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "b693fec6717fa432f03cc94c8b25e4f0ad48dba9"
+    },
+    "aiidalab-app-workflows": {
+      "id": "aiidalab-app-workflows",
+      "title": "Select an app, workflow or viewer",
+      "source": "empa",
+      "path": "skills/aiidalab-app-workflows",
+      "recommend_when": [
+        [
+          "aiidalab.apps"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "AiiDAlab"
+      ],
+      "repository": "nanotech-empa/aiida-aiidalab-dev",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "7206fa2f3d3f96e8cbcdfa9b59b9c97298c5a290"
+    },
+    "openbis-records": {
+      "id": "openbis-records",
+      "title": "Find ELN records, samples and datasets",
+      "source": "empa",
+      "path": "skills/openbis-records",
+      "recommend_when": [
+        [
+          "openbis.records"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "openBIS"
+      ],
+      "repository": "nanotech-empa/aiida-aiidalab-dev",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "16e3f68cca482a249ec9be89db065b56d0b3ca1e"
+    },
+    "aiida-openbis-transfer": {
+      "id": "aiida-openbis-transfer",
+      "title": "Import or export a stored simulation",
+      "source": "empa",
+      "path": "skills/aiida-openbis-transfer",
+      "recommend_when": [
+        [
+          "openbis.import-aiida"
+        ],
+        [
+          "openbis.export-aiida"
+        ]
+      ],
+      "requires_skills": [
+        "aiida-process-results",
+        "aiidalab-app-workflows",
+        "openbis-records"
+      ],
+      "families": [
+        "AiiDA",
+        "openBIS"
+      ],
+      "repository": "nanotech-empa/aiida-aiidalab-dev",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "bcf7858456cee541240619e112d8daa736bd29dd"
+    },
+    "aiidalab-quantum-workflows": {
+      "id": "aiidalab-quantum-workflows",
+      "title": "Use an app quantum-energy workflow",
+      "source": "empa",
+      "path": "skills/aiidalab-quantum-workflows",
+      "recommend_when": [
+        [
+          "quantum.app-energy"
+        ]
+      ],
+      "requires_skills": [
+        "aiida-process-results",
+        "aiidalab-app-workflows"
+      ],
+      "families": [
+        "QPU"
+      ],
+      "optional_skills": [
+        "simulate-fermionic-systems",
+        "select-sqd-eigensolver",
+        "select-error-mitigation",
+        "migrate-qiskit-ibm-runtime",
+        "managed-workflows-quickstart"
+      ],
+      "repository": "nanotech-empa/aiida-aiidalab-dev",
+      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "tree": "953df24f1e00b613c2c50c4aaea6520fd23df8ea"
+    },
+    "simulate-fermionic-systems": {
+      "id": "simulate-fermionic-systems",
+      "title": "Simulate fermions and construct circuits",
+      "source": "qiskit",
+      "path": "skills/simulate-fermionic-systems",
+      "recommend_when": [
+        [
+          "quantum.fermions"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "QPU"
+      ],
+      "repository": "Qiskit/skills",
+      "revision": "d031f752a3a088d66b9fdc2a0756814afb1054ea",
+      "tree": "4746a33c64a64aef9dbf01b2d07ee2e1ad3c4651"
+    },
+    "select-sqd-eigensolver": {
+      "id": "select-sqd-eigensolver",
+      "title": "Choose a solver for sample-based diagonalization",
+      "source": "qiskit",
+      "path": "skills/select-sqd-eigensolver",
+      "recommend_when": [
+        [
+          "quantum.sqd"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "QPU"
+      ],
+      "repository": "Qiskit/skills",
+      "revision": "d031f752a3a088d66b9fdc2a0756814afb1054ea",
+      "tree": "b9485f2fa79b9a70bf407488253e861ff17d98e3"
+    },
+    "select-error-mitigation": {
+      "id": "select-error-mitigation",
+      "title": "Select error mitigation",
+      "source": "qiskit",
+      "path": "skills/select-error-mitigation",
+      "recommend_when": [
+        [
+          "quantum.mitigation"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "QPU"
+      ],
+      "repository": "Qiskit/skills",
+      "revision": "d031f752a3a088d66b9fdc2a0756814afb1054ea",
+      "tree": "94cab5c6a2d6a2b815ff43aeaa3a2c88fd23a516"
+    },
+    "migrate-qiskit-ibm-runtime": {
+      "id": "migrate-qiskit-ibm-runtime",
+      "title": "Migrate Qiskit Runtime code",
+      "source": "qiskit",
+      "path": "skills/migrate-qiskit-ibm-runtime",
+      "recommend_when": [
+        [
+          "quantum.runtime-code"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "QPU"
+      ],
+      "repository": "Qiskit/skills",
+      "revision": "d031f752a3a088d66b9fdc2a0756814afb1054ea",
+      "tree": "adaca428a6029a2118c371e56230af7459c7998a"
+    },
+    "managed-workflows-quickstart": {
+      "id": "managed-workflows-quickstart",
+      "title": "Deploy to IBM Quantum Managed Workflows",
+      "source": "qiskit",
+      "path": "skills/managed-workflows-quickstart",
+      "recommend_when": [
+        [
+          "quantum.managed-workflows"
+        ]
+      ],
+      "requires_skills": [],
+      "families": [
+        "QPU"
+      ],
+      "repository": "Qiskit/skills",
+      "revision": "d031f752a3a088d66b9fdc2a0756814afb1054ea",
+      "tree": "f8e6010eb2dc4da7482406249d672b65e6e6d1e9"
+    }
+  }
+}

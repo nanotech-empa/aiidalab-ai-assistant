@@ -184,7 +184,13 @@ For import, identify selected simulation records and whether they link an
 `AIIDA_NODE` archive. The app imports shared archives once and preserves AiiDA
 UUIDs/provenance. A result without an archive may only offer downloadable data.
 Import does not install missing plugins, executables or credentials.
-For export, open the GUI with the result UUID and destination described in chat.
+For export, ask which project and experiment should contain the simulation. Resolve
+a collection of type `EXPERIMENT`; the native form can also open before that choice.
+Classify each result by its scientific output, independent of ORCA, CP2K or QE.
+Use the installed schema for that type's required and optional parents and children.
+For example, an optimization has an input model and an optimized child model;
+both endpoints of a minimum-energy path are parents. A physical SAMPLE permID
+can supply context and never substitutes for the experiment or a provenance link.
 The GUI performs review, matching, validation, upload and recovery.
 
 ## From benzene to Dyson orbitals

@@ -10,7 +10,10 @@ from .openbis import register_openbis
 from .operations import profile_name, register_common
 from .prompts import SYSTEM_PROMPT
 from .sessions import SessionStore
+from .skill_catalog import SkillCatalog
 from .tools import ToolRegistry
+from .transfer import register_transfer
+from .user_skills import register_skills, skill_context
 from .workflow_guides import register_workflow_guides, workflow_context
 
 
@@ -25,7 +28,10 @@ class AssistantService:
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
         register_openbis(self.registry)
+        register_transfer(self.registry, self.store, self.session_id, adapter)
         register_workflow_guides(self.registry)
+        self.skills = SkillCatalog(self.store.directory)
+        register_skills(self.registry, self.skills)
         if adapter:
             adapter.register(self.registry)
 
@@ -35,7 +41,14 @@ class AssistantService:
         )
 
     def answer(
-        self, question, provider, model, effort="default", progress=None, images=()
+        self,
+        question,
+        provider,
+        model,
+        effort="default",
+        progress=None,
+        images=(),
+        skills=(),
     ):
         sid = self.session_id
         self.cancel.clear()
@@ -61,6 +74,10 @@ class AssistantService:
             instructions += "\nConversation selection:\n" + json.dumps(
                 saved.get("selection", {})
             )
+            instructions += (
+                "\nPreviously reviewed ELN selection (revalidate through "
+                "review_result_export): " + json.dumps(saved.get("transfer", {}))
+            )
             try:
                 guide_text, guide_catalog, guide_sources = workflow_context(
                     question, context, saved.get("selection", {})
@@ -74,9 +91,37 @@ class AssistantService:
             instructions += (
                 "\nRequired app workflow guidance for this turn:\n" + guide_text
             )
+            inventory, optional, selected = skill_context(self.skills, skills)
+            instructions += (
+                "\nInstalled user skills (read instructions with "
+                "read_user_skill; combine relevant packages): " + json.dumps(inventory)
+            )
+            instructions += "\nOther catalog IDs and purposes: " + json.dumps(optional)
+            instructions += (
+                "\nFor archive/import requests consult installed transfer, "
+                "record and process guidance as needed, even if no skill is "
+                "named. "
+                "For CASCI versus SQD use the app quantum guide and the "
+                "applicable solver skill. For an absent useful skill, call "
+                "find_user_skill for that individual ID. "
+                "Use the current page tools and actual stored evidence. Opening "
+                "an export review is not publication. "
+                "Ask which experiment should contain a simulation. A physical sample "
+                "is optional context; follow the result type for provenance. "
+                "Carry the source UUID, ELN instance, experiment permID and "
+                "revision. Ask for a choice when names are ambiguous. "
+                "Distinguish hardware, simulator and the downstream classical "
+                "eigensolver. Never infer energy measurements."
+            )
+            for read in selected:
+                instructions += "\nUser-selected guidance:\n" + read["text"]
             knowledge = retrieve(question + " " + str(context.get("app", "")))
             sources = list(
                 dict.fromkeys(re.findall(r"\[Memory source: ([^\]\n]+)\]", knowledge))
+            )
+            sources.extend(
+                "User skill: " + r["id"] + "@" + r["revision"] + "/" + r["reference"]
+                for r in selected
             )
             sources.extend("App guide: " + source for source in guide_sources)
             instructions += "\nRelevant dated knowledge:\n" + knowledge
@@ -118,6 +163,17 @@ class AssistantService:
 
             def audit(name, args, result):
                 original_audit(name, args, result)
+                if name == "read_user_skill" and "revision" in result:
+                    source = (
+                        "User skill: "
+                        + result["id"]
+                        + "@"
+                        + result["revision"]
+                        + "/"
+                        + result["reference"]
+                    )
+                    if source not in sources:
+                        sources.append(source)
                 if progress:
                     progress("Thinking")
 

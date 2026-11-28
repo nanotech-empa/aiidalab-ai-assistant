@@ -125,9 +125,11 @@ class AssistantPanel(ipw.VBox):
             indent=False,
             tooltip="Show tool details, guidance sources, and model/token metadata",
         )
+        from .skill_panel import SkillPanel
+
+        self.skills_panel = SkillPanel(self)
         self.guidance_note = ipw.HTML(
-            "<small>Uses the current app context and relevant local "
-            "Git guidance automatically.</small>"
+            "<small>Uses this page’s tools and relevant workflow guides.</small>"
         )
         self.endpoint = ipw.Text(
             description="API URL",
@@ -208,6 +210,7 @@ class AssistantPanel(ipw.VBox):
                 self.model_note,
                 self.verbose,
                 self.guidance_note,
+                self.skills_panel,
                 self.usage,
                 self.transcript,
                 self.actions,
@@ -618,6 +621,10 @@ class AssistantPanel(ipw.VBox):
             self.service = AssistantService(
                 self._adapter, self.store, sid, self._apps_url, self._apps_root
             )
+            self.skills_panel.turn.value = ()
+            self.skills_panel.requested.clear()
+            self.skills_panel.catalog = self.service.skills.snapshot()
+            self.skills_panel.render()
             self._load_settings()
             if previous_connection != (self.provider.value, self.endpoint.value):
                 self.api_key.value = ""
@@ -907,6 +914,8 @@ class AssistantPanel(ipw.VBox):
         self.actions.children = []
         self.status.value = "Thinking…"
 
+        selected_skills = tuple(self.skills_panel.turn.value)
+
         def answer():
             recorded = False
 
@@ -934,8 +943,22 @@ class AssistantPanel(ipw.VBox):
                     effort,
                     progress,
                     images=images,
+                    **({"skills": selected_skills} if selected_skills else {}),
                 )
-                self._dispatch(lambda: setattr(self.status, "value", ""))
+
+                def after_answer():
+                    self.status.value = ""
+                    self.skills_panel.turn.value = ()
+                    for event in reversed(self.store.history(self.service.session_id)):
+                        if event["role"] == "user":
+                            break
+                        if event["metadata"].get("tool") == "find_user_skill":
+                            row = json.loads(event["content"])
+                            if row.get("installed") is False:
+                                self.skills_panel.offer(row["id"])
+                                break
+
+                self._dispatch(after_answer)
             finally:
 
                 def finished():

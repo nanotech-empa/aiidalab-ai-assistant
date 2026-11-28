@@ -18,17 +18,12 @@ want need help tell know give get set make work works done yes not""".split()
 
 
 def knowledge_roots():
-    """Read the checked-out agent repository, with no fetch or script execution."""
+    """Read bundled guidance and explicitly configured site documentation."""
     configured = os.environ.get("AIIDALAB_ASSISTANT_MEMORY")
     if configured:
         roots = [Path(p).expanduser() for p in configured.split(os.pathsep) if p]
     else:
-        repo = Path.home() / "opt/aiida-aiidalab-dev"
-        roots = [
-            repo / skill / section
-            for skill in ("aiidalab-user-support", "aiida-aiidalab-dev")
-            for section in ("memory/topics", "references")
-        ]
+        roots = []  # Personal agent memory and developer support are separate.
     roots = [p for p in roots if p.is_dir()]
     roots.append(files("aiidalab_ai_assistant").joinpath("knowledge"))
     return roots
