@@ -110,7 +110,15 @@ class SessionStore:
 
     def configure(self, sid, **changes):
         # Credentials are never accepted by this persistence boundary.
-        allowed = {"provider", "model", "effort", "endpoint", "selection", "profile"}
+        allowed = {
+            "provider",
+            "model",
+            "effort",
+            "endpoint",
+            "selection",
+            "profile",
+            "transfer",
+        }
         if changes.keys() - allowed:
             raise ValueError("Unsupported conversation setting")
         with self.connect() as db:

@@ -2,8 +2,9 @@
 
 A shared conversation panel for Home and scientific apps. Version 0.3 replaces the
 support-only prototype with application tools, persistent conversations, and
-selectable providers, models, and thinking levels. Home and ORCA are the first
-integrations; other apps use the same panel with their own form adapters.
+selectable providers, models, and thinking levels. Home, Surfaces, Nanoribbons, ORCA, PythTB, Model Hamiltonians, QE postprocessing
+(BandUPpy) and the laboratory openBIS app share the panel. Each scientific page
+registers its own controls.
 
 ## Implemented behavior
 
@@ -119,14 +120,47 @@ after saving; **Connection · saved** indicates availability, not a new server
 authentication check. **Forget connection** removes that saved key for future
 requests in all apps; an already-running request may finish. Deleting chats does
 not delete connections.
-Local Git guidance is read from the checkout automatically on every turn, without
-executing skill scripts or pulling Git. Enable **Verbose**, then expand
+The assistant discovers installed app guides and reads relevant site guidance on each turn. Enable **Verbose**, then expand
 **Git guidance used** below an answer to see its source filenames and content hashes.
 
 References: [CSCS API and capabilities](https://docs.cscs.ch/services/inference/api/),
 [vLLM request protocol](https://docs.vllm.ai/en/v0.23.0/api/vllm/entrypoints/openai/chat_completion/protocol/).
 Local protocol/browser tests and the limits of authenticated CSCS checks are
 recorded in [integration validation](docs/integration-validation.md).
+
+## User skills
+
+Open **Skills** on Home or in an embedded chat. On first use the panel proposes
+packages for the apps, profile and workflow guides the installation provides.
+**Check skills update** rescans the apps and checks source revisions. Select
+entries under **To install** or **To update**, review the listed dependencies and
+choose **Apply selected skills**. The installed list shows the source repository,
+commit, directory and Git tree for every package. A failed check displays an
+error and the previous installation remains usable.
+
+For one question, **For this turn** accepts multiple skills. The assistant can
+also discover and read relevant skills and their references during the turn.
+Missing Qiskit guidance can be offered individually. Scripts shipped in a
+package are retained as source files. The assistant's executable actions still
+come from the active app and its tools. Continuing the same conversation in
+another app retains the result UUID, ELN instance, selected sample permID and
+reviewed form revision. The native ORCA exporter requires an experiment and
+currently supports molecules and materials as related objects. It can show the
+requested physical sample as context. Publishing a physical SAMPLE link would
+require support in that form.
+
+The starter catalog is pinned to EMPA PR 78 at
+`3d9b78b8d34df92f2608c55388ecd6a38121e449`. An update check uses the catalog on
+main when available, or its pilot branch. Qiskit packages resolve to the specific
+upstream commit selected by that catalog. For a site-managed installation,
+set `AIIDALAB_ASSISTANT_EMPA_SKILLS_REPO` and
+`AIIDALAB_ASSISTANT_QISKIT_SKILLS_REPO` to trusted local Git mirrors that
+contain those commits. Optionally set `AIIDALAB_ASSISTANT_SKILLS_REF` to the
+approved catalog ref. Otherwise Git uses the user's normal repository access.
+The EMPA catalog repository is private. Configure a suitable site mirror or
+Git access before installation. The assistant never requests repository
+credentials in chat. Per-user installations are stored under the conversation
+store's `user-skills/` directory, shared across that user's panels.
 
 ## Providers and thinking
 
@@ -265,7 +299,7 @@ scientific libraries to obtain the shared assistant.
 | --- | --- | --- |
 | AIIDALAB_ASSISTANT_STATE | Private SQLite history and turn locks | ~/.local/share/aiidalab-assistant |
 | AIIDALAB_ASSISTANT_APPS | App discovery root | AiiDAlab's configured apps directory |
-| AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Support/development memory topics and reference guides under ~/opt/aiida-aiidalab-dev, plus bundled guidance |
+| AIIDALAB_ASSISTANT_MEMORY | Colon-separated Markdown directories | Explicitly configured site guidance plus bundled guidance |
 
 Chat messages, original image attachments, tool records and conversation settings are stored in
 `conversations.sqlite` under the state directory. Deletion removes those records

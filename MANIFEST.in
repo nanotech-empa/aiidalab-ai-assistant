@@ -1,4 +1,5 @@
 recursive-include aiidalab_ai_assistant/knowledge *.md
 include aiidalab_ai_assistant/*.js
+include aiidalab_ai_assistant/skill-seed.json
 include LICENSE
 include CITATION.cff

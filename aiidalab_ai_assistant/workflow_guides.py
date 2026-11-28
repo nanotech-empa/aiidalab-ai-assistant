@@ -12,11 +12,11 @@ from .tools import object_schema
 GROUP = "aiidalab_assistant.workflow_guides"
 
 
-def manifest_guides():
+def manifest_guides(apps_root=None):
     """Read declared resources in notebook apps without importing their code."""
     from aiidalab.config import AIIDALAB_APPS
 
-    root = Path(os.environ.get("AIIDALAB_ASSISTANT_APPS", AIIDALAB_APPS))
+    root = Path(apps_root or os.environ.get("AIIDALAB_ASSISTANT_APPS", AIIDALAB_APPS))
     if not root.is_dir():
         return []
     guides = []
@@ -61,9 +61,9 @@ def manifest_guides():
     return guides
 
 
-def installed_guides():
+def installed_guides(apps_root=None):
     """Read plain resources on demand; never retain app/ORM state."""
-    guides = manifest_guides()
+    guides = manifest_guides() if apps_root is None else manifest_guides(apps_root)
     for entry in entry_points(group=GROUP):
         try:
             items = entry.load()()

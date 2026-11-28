@@ -217,7 +217,7 @@ def test_partial_usage_and_cancel_are_not_reported_as_full_success(monkeypatch):
         provider.answer("Test", [], registry, GEMMA, cancel=cancel)
 
 
-def test_automatic_git_reference_context_and_usage_survive_reopening(
+def test_explicit_site_reference_context_and_usage_survive_reopening(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
@@ -229,6 +229,7 @@ def test_automatic_git_reference_context_and_usage_survive_reopening(
         tmp_path / "opt/aiida-aiidalab-dev/aiida-aiidalab-dev/references/test.md"
     )
     reference.parent.mkdir(parents=True)
+    monkeypatch.setenv("AIIDALAB_ASSISTANT_MEMORY", str(reference.parent))
     reference.write_text(
         "# Quartzprobe operation\nQuartzprobe follows procedure ALPHA."
     )
