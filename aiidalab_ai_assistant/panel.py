@@ -1,4 +1,4 @@
-"""Reusable chat panel for Home and scientific applications."""
+"""Reusable chat panel for the standalone app and scientific applications."""
 
 import asyncio
 import html
@@ -942,7 +942,9 @@ class AssistantPanel(ipw.VBox):
                 self.connection.selected_index = 0
                 self._update_connection()
                 self.status.value = (
-                    "Sign in with ChatGPT in Connection, then press Send again."
+                    "Sign in with ChatGPT in Settings → Connection, then retry."
+                    if self.tabs is not None
+                    else "Sign in with ChatGPT in Connection, then press Send again."
                 )
                 return
             model, effort = self.model.value, self.effort.value

@@ -2,7 +2,7 @@
 
 AI Assistant opens from the standard AiiDAlab Home and shares its conversation panel with scientific apps. Version 0.3 replaces the
 support-only prototype with application tools, persistent conversations, and
-selectable providers, models, and thinking levels. Home, Surfaces, Nanoribbons, ORCA, PythTB, Model Hamiltonians, QE postprocessing
+selectable providers, models, and thinking levels. AI Assistant, Surfaces, Nanoribbons, ORCA, PythTB, Model Hamiltonians, QE postprocessing
 (BandUPpy) and the laboratory openBIS app share the panel. Each scientific page
 registers its own controls.
 
@@ -22,7 +22,7 @@ registers its own controls.
   making another model request. Replies, errors, result links and action controls
   remain visible in the compact view.
 - **Delete this chat** removes the selected conversation; **Delete all chats**
-  removes the history shared by Home and the scientific apps in this instance.
+  removes the history shared by AI Assistant and the scientific apps in this instance.
   Each button asks for confirmation. Provider/model/thinking preferences and
   sign-in are retained. Empty page-load chats do not clutter the saved list.
 - Drop or paste images anywhere inside the chat, or use **Browse images**.
@@ -112,7 +112,7 @@ counts, not price estimates; CSCS currently does not distinguish cached and
 uncached input pricing. Older conversations/providers without saved counters
 are excluded from recorded totals.
 
-Using a key saves the connection privately for this AiiDAlab instance. Home and
+Using a key saves the connection privately for this AiiDAlab instance. AI Assistant and
 ORCA reuse it automatically, including after reload. Keys are scoped to the exact
 provider and API base address, stored outside chat history in a separate local
 credential database (file mode 0600, directory 0700). The password input is cleared
@@ -195,13 +195,10 @@ the chat preserves that position and offers **Latest messages** instead.
 
 ## Install and embed
 
-From the notebook terminal, install the app checkout in the configured apps directory using the notebook Python (Python 3.12+, AiiDA 2.9.4+). The current repository requires Git read access.
+In the terminal of a standard AiiDAlab instance, install the app with the notebook’s existing Python (Python 3.12+, AiiDA 2.9.4+). The current repository requires Git read access. For this preview:
 
 ```bash
-apps_dir=$(python -c 'from aiidalab.config import AIIDALAB_APPS; print(AIIDALAB_APPS)')
-git clone https://github.com/nanotech-empa/aiidalab-ai-assistant.git "$apps_dir/aiidalab-ai-assistant"
-python -m pip install --user -e "$apps_dir/aiidalab-ai-assistant"
-python -m pip check
+aiidalab install 'aiidalab-ai-assistant@git+https://github.com/nanotech-empa/aiidalab-ai-assistant.git@feature/standalone-assistant'
 ```
 
 Refresh the standard Home and choose **AI Assistant → Open AI Assistant**. **Chat** opens first. Use **Settings** for sign-in, provider, model, thinking level and skill installation or updates. Select installed skills for a message under **Chat → Skills for this turn**.
@@ -255,7 +252,7 @@ Home loads the lightweight card in `start.py`; `start.ipynb` runs the standalone
 ```python
 from aiidalab_ai_assistant import AssistantPanel
 
-panel = AssistantPanel()  # Home tools
+panel = AssistantPanel(standalone=True)  # Chat and Settings
 # Scientific apps supply an adapter:
 panel = AssistantPanel(adapter=my_adapter)
 ```
@@ -369,13 +366,9 @@ ORCA adapter tests live with the ORCA integration and use disposable profiles.
 See [the validation record](docs/integration-validation.md) for integration checks
 and remaining live-provider validation.
 
-On the development instance, the shared package is installed into the normal
-Home, ORCA, PythTB, Model Hamiltonians, Surfaces, Nanoribbons and openBIS apps.
-Open the relevant app from Home, for example `/apps/apps/home/start.ipynb` or
-`/apps/apps/orca/orca.ipynb`; the separate preview entry points are retired.
-Reopen old app tabs to use the updated code. Conversations now use the default
-private state directory above, including the migrated preview history.
-
+For an installation check, reload the standard Home and open **AI Assistant**.
+Start a new conversation, then follow an ORCA link and press **Continue** in
+its embedded chat. Both notebooks should show the same conversation.
 
 ### Application-owned workflow guides
 

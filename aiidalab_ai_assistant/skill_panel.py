@@ -1,4 +1,4 @@
-"""One consent-based skill manager for Home and embedded app panels."""
+"""One consent-based skill manager for standalone and embedded app panels."""
 
 from html import escape
 

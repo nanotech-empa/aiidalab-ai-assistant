@@ -1,10 +1,10 @@
-# Working across Home and scientific apps
+# Working across AI Assistant and scientific apps
 
 The current assistant supports live tools and editable forms. The early prototype's
 read-only restriction, fixed diagnostic template, and whole-profile inventory are
 historical. The host's current tool definitions describe actual capabilities.
 
-In Home, search calculations on demand and use pagination. A label may match parent
+In AI Assistant, search calculations on demand and use pagination. A label may match parent
 workflows and child calculations; inspect process types and provenance to identify
 the result the user requested. Use process status/report and node inspection for
 evidence. A waiting process may be monitoring a scheduler job, waiting for a child,
@@ -143,13 +143,13 @@ orca_update_draft to set optimize, the requested method and justified charge/spi
 choices; review uses the existing GUI. Reading an image is not permission to
 submit a calculation.
 
-In Home, use list_apps and open_app to find the suitable app; for ORCA, carry the
+In AI Assistant, use list_apps and open_app to find the suitable app; for ORCA, carry the
 conversation with its image and ask the user to press Continue there. Do not
-pretend Home has modified an ORCA form before it has opened. If an exact graph
+pretend AI Assistant has modified an ORCA form before it has opened. If an exact graph
 is available as CDXML, use the active app's declared importer tools. PythTB,
 Surfaces and Nanoribbons can consume supplied CDXML text or the existing GUI
 upload, inspect drawing selection/options, and create the model. Read the current
-tool schemas and app guide; Home itself has no structure form.
+tool schemas and app guide; AI Assistant has no structure form.
 
 Original images are stored with the local conversation and deleted with it.
 ORCA's existing reviewed import records the interpreted SMILES source in AiiDA;
@@ -183,7 +183,7 @@ Submit and Open in the native PythTB GUI. Model solvers and Surfaces/Nanoribbons
 model-chain submission buttons have reviewed execution tools where registered;
 the user's execution button is still required. Local PythTB/Model export preparation records
 already-computed results and opens the shared review form; only Export publishes.
-For the external aiidalab-qe GUI use qe_app_guide from Home.
+For the external aiidalab-qe GUI use qe_app_guide from AI Assistant.
 
 The optional openBIS domain bridge adapts Fabio's typed material and relationship
 queries. Use openbis_search_materials and openbis_relationships when present,
@@ -202,6 +202,6 @@ images, guides and provider web search. Use app import/edit tools to carry a fou
 input into the form. For Model Hamiltonians use graph/Hamiltonian text and declared
 apply controls. For qe-postprocess use an existing QE source and its unfolding and
 plot controls. For the Quantum ESPRESSO wizard and its property plugins use
-qe_app_guide and keep the conversation in Home. Read the live
+qe_app_guide and keep the conversation in the assistant tab. Read the live
 registry before trusting an old conversation's claim that a tool is missing.
 The maintained capability table in docs/agents/README.md records exact boundaries.
