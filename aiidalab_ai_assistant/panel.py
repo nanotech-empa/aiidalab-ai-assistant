@@ -73,6 +73,7 @@ class AssistantPanel(ipw.VBox):
         apps_url="../",
         apps_root=None,
         autoconnect=True,
+        standalone=False,
     ):
         self._owner = threading.get_ident()
         try:
@@ -80,6 +81,7 @@ class AssistantPanel(ipw.VBox):
         except RuntimeError:
             self._loop = None
         self._adapter, self._apps_url, self._apps_root = adapter, apps_url, apps_root
+        self._page = "aiidalab-ai-assistant" if standalone else "home"
         if adapter:
             adapter.dispatch = self._dispatch
         self.store = store or SessionStore()
@@ -91,7 +93,9 @@ class AssistantPanel(ipw.VBox):
             session_id = parse_qs(urlparse(url).query).get("assistant_session", [None])[
                 0
             ]
-        self.service = AssistantService(adapter, self.store, None, apps_url, apps_root)
+        self.service = AssistantService(
+            adapter, self.store, None, apps_url, apps_root, page=self._page
+        )
         self._codex = None
         self._catalog = []
         self._autoconnect = autoconnect
@@ -127,7 +131,7 @@ class AssistantPanel(ipw.VBox):
         )
         from .skill_panel import SkillPanel
 
-        self.skills_panel = SkillPanel(self)
+        self.skills_panel = SkillPanel(self, show_turn=not standalone)
         self.guidance_note = ipw.HTML(
             "<small>Uses this page’s tools and relevant workflow guides.</small>"
         )
@@ -183,6 +187,7 @@ class AssistantPanel(ipw.VBox):
         self.send = ipw.Button(description="Send", button_style="primary")
         self.stop = ipw.Button(description="Stop", disabled=True)
         self.status = ChatActivity()
+        self.settings_status = ipw.HTML() if standalone else self.status
         self.transcript = ipw.HTML(
             layout=ipw.Layout(max_height="420px", overflow="auto")
         )
@@ -193,35 +198,66 @@ class AssistantPanel(ipw.VBox):
             description="Suggest a memory correction", layout=ipw.Layout(width="auto")
         )
         self.correction_output = ipw.VBox()
-        super().__init__(
-            [
-                ipw.HTML("<h3>AiiDAlab assistant</h3>"),
-                ipw.HBox(
-                    [self.sessions, self.refresh, self.new],
-                    layout=ipw.Layout(flex_flow="row wrap"),
-                ),
-                ipw.HBox([self.delete_this, self.delete_all]),
-                self.delete_confirmation,
-                ipw.HBox(
-                    [self.provider, self.model, self.effort, self.refresh_models],
-                    layout=ipw.Layout(flex_flow="row wrap"),
-                ),
-                self.connection,
-                self.model_note,
-                self.verbose,
-                self.guidance_note,
-                self.skills_panel,
-                self.usage,
-                self.transcript,
-                self.actions,
-                self.status,
-                self.image_drop,
-                self.question,
-                ipw.HBox([self.send, self.stop]),
-                self.correction_button,
-                self.correction_output,
-            ]
+        history = ipw.HBox(
+            [self.sessions, self.refresh, self.new],
+            layout=ipw.Layout(flex_flow="row wrap"),
         )
+        delete = ipw.HBox([self.delete_this, self.delete_all])
+        settings = [
+            ipw.HBox(
+                [self.provider, self.model, self.effort, self.refresh_models],
+                layout=ipw.Layout(flex_flow="row wrap"),
+            ),
+            self.connection,
+            self.model_note,
+            self.verbose,
+            self.guidance_note,
+            self.skills_panel,
+        ]
+        chat = [
+            self.usage,
+            self.transcript,
+            self.actions,
+            self.status,
+            self.image_drop,
+            self.question,
+            ipw.HBox([self.send, self.stop]),
+            self.correction_button,
+            self.correction_output,
+        ]
+        self.tabs = None
+        if standalone:
+            turn_skills = ipw.Accordion(
+                children=[self.skills_panel.turn],
+                titles=("Skills for this turn",),
+                selected_index=None,
+            )
+            self.tabs = ipw.Tab(
+                children=[
+                    ipw.VBox([history, turn_skills, *chat]),
+                    ipw.VBox(
+                        [
+                            *settings,
+                            self.settings_status,
+                            delete,
+                            self.delete_confirmation,
+                        ]
+                    ),
+                ],
+                titles=("Chat", "Settings"),
+                selected_index=0,
+            )
+            children = [ipw.HTML("<h2>AI Assistant</h2>"), self.tabs]
+        else:
+            children = [
+                ipw.HTML("<h3>AiiDAlab assistant</h3>"),
+                history,
+                delete,
+                self.delete_confirmation,
+                *settings,
+                *chat,
+            ]
+        super().__init__(children)
         self.add_class("aiidalab-assistant")
         self._load_settings()
         self._refresh_sessions(preferred=session_id)
@@ -281,12 +317,18 @@ class AssistantPanel(ipw.VBox):
             raise
 
     def _background(self, callback):
+        output = (
+            self.settings_status
+            if callback in (self._fetch_models, self._login)
+            else self.status
+        )
+
         def run():
             try:
                 callback()
             except Exception as exc:
                 error = f"<p>{html.escape(str(exc))}</p>"
-                self._dispatch(lambda: setattr(self.status, "value", error))
+                self._dispatch(lambda: setattr(output, "value", error))
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -326,7 +368,9 @@ class AssistantPanel(ipw.VBox):
         )
         self.api_key.value = ""
         self._update_connection()
-        self.status.value = "Connection forgotten for all apps in this instance."
+        self.settings_status.value = (
+            "Connection forgotten for all apps in this instance."
+        )
 
     def _default_endpoint(self):
         return {
@@ -403,7 +447,7 @@ class AssistantPanel(ipw.VBox):
         )
         self.connection_note.value = (
             "<small>Key saved locally for this provider and API address. "
-            "Home and other apps reuse it.</small>"
+            "Other apps on this instance reuse it.</small>"
             if saved
             else "<small>Enter this provider's API key, then click Refresh models. "
             "The key is saved outside chat history for use across apps. "
@@ -476,7 +520,7 @@ class AssistantPanel(ipw.VBox):
         ]
         self.effort.value = current if current in ["default", *levels] else "default"
         if current != self.effort.value:
-            self.status.value = (
+            self.settings_status.value = (
                 f"<small>{html.escape(current)} is unavailable for this model. "
                 "Thinking is set to provider default.</small>"
             )
@@ -509,7 +553,7 @@ class AssistantPanel(ipw.VBox):
                 )
                 self._update_connection()
             if previous_effort == self.effort.value:
-                self.status.value = (
+                self.settings_status.value = (
                     "<small>Model catalog refreshed. Account access is checked "
                     "when a request runs.</small>"
                 )
@@ -619,7 +663,12 @@ class AssistantPanel(ipw.VBox):
         self._loading = True
         try:
             self.service = AssistantService(
-                self._adapter, self.store, sid, self._apps_url, self._apps_root
+                self._adapter,
+                self.store,
+                sid,
+                self._apps_url,
+                self._apps_root,
+                page=self._page,
             )
             self.skills_panel.turn.value = ()
             self.skills_panel.requested.clear()
@@ -956,6 +1005,8 @@ class AssistantPanel(ipw.VBox):
                             row = json.loads(event["content"])
                             if row.get("installed") is False:
                                 self.skills_panel.offer(row["id"])
+                                if self.tabs is not None:
+                                    self.tabs.selected_index = 1
                                 break
 
                 self._dispatch(after_answer)

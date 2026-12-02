@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "title": "AI Assistant",
+  "notebook": "start.ipynb",
+  "capabilities": [
+    "Find installed apps and calculations",
+    "Inspect AiiDA and openBIS",
+    "Continue a conversation in a scientific app"
+  ],
+  "assistant": {
+    "embedded": true
+  }
+}

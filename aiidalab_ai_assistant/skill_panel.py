@@ -8,7 +8,7 @@ from .user_skills import capabilities
 
 
 class SkillPanel(ipw.Accordion):
-    def __init__(self, host):
+    def __init__(self, host, *, show_turn=True):
         self.host = host
         self.requested = set()
         self.note = ipw.HTML()
@@ -37,7 +37,7 @@ class SkillPanel(ipw.Accordion):
                 self.updates,
                 self.required,
                 self.apply,
-                self.turn,
+                *([self.turn] if show_turn else []),
                 self.details,
             ]
         )

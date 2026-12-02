@@ -1,6 +1,6 @@
 # AiiDAlab assistant
 
-A shared conversation panel for Home and scientific apps. Version 0.3 replaces the
+AI Assistant opens from the standard AiiDAlab Home and shares its conversation panel with scientific apps. Version 0.3 replaces the
 support-only prototype with application tools, persistent conversations, and
 selectable providers, models, and thinking levels. Home, Surfaces, Nanoribbons, ORCA, PythTB, Model Hamiltonians, QE postprocessing
 (BandUPpy) and the laboratory openBIS app share the panel. Each scientific page
@@ -130,7 +130,7 @@ recorded in [integration validation](docs/integration-validation.md).
 
 ## User skills
 
-Open **Skills** on Home or in an embedded chat. On first use the panel proposes
+Open **Settings → Skills** in AI Assistant, or **Skills** in an embedded chat. On first use the panel proposes
 packages for the apps, profile and workflow guides the installation provides.
 **Check skills update** rescans the apps and checks source revisions. Select
 entries under **To install** or **To update**, review the listed dependencies and
@@ -154,8 +154,7 @@ set `AIIDALAB_ASSISTANT_EMPA_SKILLS_REPO` and
 `AIIDALAB_ASSISTANT_QISKIT_SKILLS_REPO` to trusted local Git mirrors that
 contain those commits. Optionally set `AIIDALAB_ASSISTANT_SKILLS_REF` to the
 approved catalog ref. Otherwise Git uses the user's normal repository access.
-The EMPA catalog repository is private. Configure a suitable site mirror or
-Git access before installation. The assistant never requests repository
+For restricted catalog sources, configure a site mirror or Git read access. The assistant never requests repository
 credentials in chat. Per-user installations are stored under the conversation
 store's `user-skills/` directory, shared across that user's panels.
 
@@ -196,11 +195,16 @@ the chat preserves that position and offers **Latest messages** instead.
 
 ## Install and embed
 
-Use the existing AiiDAlab Python environment after checking its requirements:
+From the notebook terminal, install the app checkout in the configured apps directory using the notebook Python (Python 3.12+, AiiDA 2.9.4+). The current repository requires Git read access.
 
 ```bash
-python -m pip install -e /path/to/aiidalab-ai-assistant
+apps_dir=$(python -c 'from aiidalab.config import AIIDALAB_APPS; print(AIIDALAB_APPS)')
+git clone https://github.com/nanotech-empa/aiidalab-ai-assistant.git "$apps_dir/aiidalab-ai-assistant"
+python -m pip install --user -e "$apps_dir/aiidalab-ai-assistant"
+python -m pip check
 ```
+
+Refresh the standard Home and choose **AI Assistant → Open AI Assistant**. **Chat** opens first. Use **Settings** for sign-in, provider, model, thinking level and skill installation or updates. Select installed skills for a message under **Chat → Skills for this turn**.
 
 ### Provider setup on a fresh instance
 
@@ -246,7 +250,7 @@ SHA-256 `6a1c5450cda493f3d316e7ffa6de98d24e9f03992efa6fd8884c057c0b13a4f0`.
 
 ### Embedding
 
-The standalone entry point is start.py. Apps can embed the panel:
+Home loads the lightweight card in `start.py`; `start.ipynb` runs the standalone panel in its own kernel. Apps can embed the panel:
 
 ```python
 from aiidalab_ai_assistant import AssistantPanel
@@ -256,8 +260,7 @@ panel = AssistantPanel()  # Home tools
 panel = AssistantPanel(adapter=my_adapter)
 ```
 
-SupportAssistantApp remains an alias. Home and ORCA import the package optionally,
-so both can open without it installed. Restart their kernels after installation.
+SupportAssistantApp remains an alias. Scientific apps can import the panel optionally. Reopen their notebooks after installation.
 
 An adapter provides app_id, context() and register(registry). The panel assigns
 its dispatch function so provider worker threads can read/change widgets on the
@@ -427,7 +430,7 @@ separate. Scientific citation requests are not additional MIT licence conditions
 openBIS and quantum-assisted workflows to the maintained app-owned guides.
 PythTB, Model Hamiltonians, Surfaces and Nanoribbons provide optional shared
 panels and explicit form bindings. ORCA's geometry adapter is restored on its
-current app line. For Quantum ESPRESSO, the Home chat guides users through
+current app line. For Quantum ESPRESSO, AI Assistant guides users through
 the external wizard and its installed plugins. It follows AiiDA process reports
 and child workflows to diagnose a pause or failure and links to the calculation
 in QE. See the [QE guide](aiidalab_ai_assistant/knowledge/quantum-espresso.md).
