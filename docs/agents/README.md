@@ -28,17 +28,17 @@ opening a notebook alone does not load geometry, transfer spin or submit work.
 | Spin/Hubbard ED, DMRG and spectra | model-hamiltonians / models.workflows |
 | Molecular ORCA, CAS, DMRG and quantum-assisted energies | orca / orca.app, orca.casci-kondo, orca.dmrg, orca.quantum-energy |
 | QE band unfolding setup and plotting in the separate post-processing app | qe-postprocess / qe-postprocess.workflows |
-| Quantum ESPRESSO wizard, plugins and calculation history | Home / qe_app_guide |
+| Quantum ESPRESSO wizard, plugins and calculation history | AI Assistant / qe_app_guide |
 | Materials, sample history, simulation lookup/import/export | aiidalab-openbis / openbis.laboratory |
 
-For the QE app, call `qe_app_guide` from Home. It returns links from the installed
+For the QE app, call `qe_app_guide` from AI Assistant. It returns links from the installed
 checkout, registered property extensions and the store catalog. Give the user
-the appropriate link and manual wizard steps. Keep the chat in Home. Check
+the appropriate link and manual wizard steps. Keep the chat in the assistant tab. Check
 registration, version compatibility and runtime readiness separately.
 For a paused or failed QE workflow, inspect the parent and affected child with
 `inspect_process`. Search with `scope="qe_app"` if the identifier is unknown.
 Pass a process PK or UUID to `qe_app_guide` to open the containing workflow in
-QE. The [Home QE guide](../../aiidalab_ai_assistant/knowledge/quantum-espresso.md)
+QE. The [assistant QE guide](../../aiidalab_ai_assistant/knowledge/quantum-espresso.md)
 describes property selection, resources, results and evidence to check.
 
 Inspect current inputs, clarify the missing physical choice, prepare the draft,

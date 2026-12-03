@@ -31,7 +31,7 @@ def test_home_routes_to_installed_qe_pages_without_a_chat_handoff(
     (app / "plugin_manager.ipynb").touch()
     link = call("open_app", {"app_id": app.name, "workflow": "plugins"})
     assert link["url"] == "../QE%20local/plugin_manager.ipynb"
-    assert "Home" in link["message"]
+    assert "return to this chat" in link["message"]
     assert not service.registry.pending
 
 

@@ -158,7 +158,7 @@ class CodexAppServer:
                 "clientInfo": {
                     "name": "aiidalab_ai_support",
                     "title": "AiiDAlab Assistant",
-                    "version": "0.3.0",
+                    "version": "0.4.0",
                 },
                 "capabilities": {"experimentalApi": True},
             },

@@ -144,7 +144,7 @@ content through the actual importer and populate the form, then verify the resul
 Use Hamiltonian/graph text for model apps and existing QE sources for postprocessing;
 do not force a molecular-geometry workflow onto these apps. For the Quantum ESPRESSO
 app or its plugins, call qe_app_guide for installed links, plugin evidence and the
-correct manual clicks. Its external GUI has no chat; keep the conversation in Home.
+correct manual clicks. Keep the assistant tab open to continue the conversation.
 For a particular run diagnose with inspect_process, then use qe_app_guide(identifier)
 to link its QE parent. For unspecified paused/failed QE app runs search_calculations
 with scope=qe_app and the requested state. Follow abnormal children and recorded

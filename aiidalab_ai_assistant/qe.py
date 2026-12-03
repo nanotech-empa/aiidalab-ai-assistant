@@ -29,7 +29,10 @@ def qe_link(app, apps_url, page="wizard", identifier=""):
     if page not in PAGES or filename != PAGES[page]:
         raise ValueError(f"The installed QE app has no {page!r} page.")
     url = f"{apps_url.rstrip('/')}/{quote(app['id'])}/{filename}"
-    result = {"url": url, "message": "Open the page and keep this chat in Home."}
+    result = {
+        "url": url,
+        "message": "Open the page and return to this chat to continue.",
+    }
     if not identifier:
         return result
     from aiida import orm

@@ -1,9 +1,9 @@
-# Quantum ESPRESSO from Home
+# Quantum ESPRESSO from AI Assistant
 
 Call qe_app_guide for the pages actually installed on this instance. Give the
 returned link and the next clicks in the user's language, retaining the labels
 shown in QE. The user works in the QE tab and can ask follow-up questions in
-Home. Internal wizard panels share a URL. Link to the wizard or the specific
+AI Assistant. Internal wizard panels share a URL. Link to the wizard or the specific
 calculation, then name the panel. A new wizard link opens a new draft. If the
 user already has a draft open, direct them within that tab.
 
@@ -75,5 +75,5 @@ by success does not explain a later failure. When evidence ends at a wrapper
 exit, say what is known and what remains undetermined. A request for diagnosis
 only calls for read-only inspection. In the QE GUI use **Status & results →
 Status → Paused processes** when available. **Go to** selects that process in
-the advanced tree. A standalone QE calculation can still be diagnosed from Home.
+the advanced tree. A standalone QE calculation can still be diagnosed from AI Assistant.
 [Reviewing paused processes](https://aiidalab-qe.readthedocs.io/howto/paused_processes.html)

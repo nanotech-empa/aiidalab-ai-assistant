@@ -19,11 +19,19 @@ from .workflow_guides import register_workflow_guides, workflow_context
 
 class AssistantService:
     def __init__(
-        self, adapter=None, store=None, session_id=None, apps_url="../", apps_root=None
+        self,
+        adapter=None,
+        store=None,
+        session_id=None,
+        apps_url="../",
+        apps_root=None,
+        *,
+        page="home",
     ):
         self.store = store or SessionStore()
         self.session_id = session_id or self.store.create()
         self.adapter = adapter
+        self.page = page
         self.cancel = threading.Event()
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
@@ -67,7 +75,7 @@ class AssistantService:
             self.store.append(sid, "user", question, images=images)
             if progress:
                 progress("Thinking")
-            context = self.adapter.context() if self.adapter else {"app": "home"}
+            context = self.adapter.context() if self.adapter else {"app": self.page}
             instructions = (
                 SYSTEM_PROMPT + "\nCurrent app state:\n" + json.dumps(context)
             )

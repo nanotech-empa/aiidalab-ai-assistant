@@ -417,7 +417,7 @@ def register_common(registry, store, sid, apps_url="../", apps_root=None):
 
     registry.add(
         "qe_app_guide",
-        "Guide users from Home through the Quantum ESPRESSO wizard and plugins. "
+        "Guide users through the Quantum ESPRESSO wizard and plugins. "
         "Return installed page links, registered extensions and store metadata. "
         "Pass an AiiDA process PK or UUID to link to its containing QE app workflow.",
         object_schema({"identifier": string}),
