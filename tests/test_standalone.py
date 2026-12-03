@@ -22,6 +22,9 @@ def test_standard_home_card_opens_the_declared_notebook():
     card = launch("../aiidalab-ai-assistant", "../../..", "../../../notebooks/apps")
     notebook = json.loads((root / "assistant.json").read_text())["notebook"]
     assert f'href="../aiidalab-ai-assistant/{notebook}"' in card.value
+    asset = "aiidalab_ai_assistant/logo.png"
+    assert f'src="../../../files/apps/aiidalab-ai-assistant/{asset}"' in card.value
+    assert (root / asset).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     nb = nbformat.read(root / notebook, as_version=4)
     nbformat.validate(nb)
     assert "AssistantPanel(standalone=True)" in nb.cells[0].source

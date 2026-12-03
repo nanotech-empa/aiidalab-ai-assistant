@@ -195,10 +195,10 @@ the chat preserves that position and offers **Latest messages** instead.
 
 ## Install and embed
 
-In the terminal of a standard AiiDAlab instance, install the app with the notebook’s existing Python (Python 3.12+, AiiDA 2.9.4+). The current repository requires Git read access. For this preview:
+In the terminal of a standard AiiDAlab instance, install the app with the notebook’s existing Python (Python 3.12+, AiiDA 2.9.4+). Install the public release candidate with:
 
 ```bash
-aiidalab install 'aiidalab-ai-assistant@git+https://github.com/nanotech-empa/aiidalab-ai-assistant.git@feature/standalone-assistant'
+aiidalab install 'aiidalab-ai-assistant@git+https://github.com/nanotech-empa/aiidalab-ai-assistant.git@v0.4.0'
 ```
 
 Refresh the standard Home and choose **AI Assistant → Open AI Assistant**. **Chat** opens first. Use **Settings** for sign-in, provider, model, thinking level and skill installation or updates. Select installed skills for a message under **Chat → Skills for this turn**.
