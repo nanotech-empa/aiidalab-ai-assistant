@@ -50,6 +50,21 @@ registers its own controls.
   form uses the selected model/effort, previews a diff, and opens a draft PR only
   when clicked.
 
+## User feedback
+
+Choose **Give app feedback** in the standalone assistant or in an embedded panel.
+Select the affected app and **Bug report** or **Suggestion**, then enter a title
+and description. If an app crashes before its panel opens, use AI Assistant
+from Home, where **Give app feedback** opens the form directly. You can also ask the chat, for
+example, “Suggest CSV export for the spectrum viewer in Surfaces.” The
+assistant opens the same form with a draft that you can edit.
+
+Review the destination and wording. **Review and submit on GitHub** opens the
+issue in your browser. To publish from the panel, choose **Use notebook GitHub
+login**, then **Publish as** the displayed account. The submitted content
+consists of the reviewed title (with the feedback type) and description.
+The manual form also works without signing in to an AI provider.
+
 ## Shared assistant behavior
 
 All providers receive the same versioned [interaction instructions](aiidalab_ai_assistant/prompts.py),

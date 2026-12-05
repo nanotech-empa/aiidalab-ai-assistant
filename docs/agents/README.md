@@ -6,6 +6,15 @@ supplied to every provider. Guides describe navigation and scientific checks;
 only current tool schemas establish what the chat can execute. Do not claim that
 reading a guide submitted a calculation or that a navigation link populated a form.
 
+## User feedback
+
+Use `prepare_app_feedback` when a user wants to report a bug or suggest an
+improvement. Choose the affected app from `list_apps`. The user reviews the
+title, description and destination in the feedback form and chooses how to
+publish. The chat can link back to a confirmed in-panel publication.
+Use the title prefix **[User feedback]** and the **user feedback** label for PRs
+implementing this reporting feature across repositories.
+
 ## Open the requested workflow
 
 Use `list_apps` to read each installed app's `workflow_pages`. Pass the requested
