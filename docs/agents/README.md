@@ -12,8 +12,10 @@ Use `prepare_app_feedback` when a user wants to report a bug or suggest an
 improvement. Choose the affected app from `list_apps`. The user reviews the
 title, description and destination in the feedback form and chooses how to
 publish. The chat can link back to a confirmed in-panel publication.
-Use the title prefix **[User feedback]** and the **user feedback** label for PRs
-implementing this reporting feature across repositories.
+Open PRs for this feature only in repositories owned by `nanotech-empa`.
+Use the title prefix **[User feedback]** and the **user feedback** label.
+The feedback link shown on the standard AiiDAlab Home comes from this app’s
+[Home card](../../start.py). Make changes to that link here.
 
 ## Open the requested workflow
 
