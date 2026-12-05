@@ -7,6 +7,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .app_feedback import feedback_repository
 from .tools import object_schema
 
 
@@ -236,6 +237,7 @@ def discover_apps(apps_root=None):
             except (ValueError, OSError):
                 item["capability_error"] = "Assistant manifest could not be read"
         item["id"] = directory.name
+        item["feedback_repository"] = feedback_repository(directory, cfg)
         package = cfg.get("metadata", "name", fallback="").lower().replace("_", "-")
         if package == "aiidalab-qe":
             from .qe import qe_pages

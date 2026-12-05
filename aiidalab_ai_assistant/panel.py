@@ -6,11 +6,13 @@ import json
 import threading
 import time
 from concurrent.futures import Future
+from contextlib import suppress
 from urllib.parse import parse_qs, urlparse
 
 import ipywidgets as ipw
 
 from .activity import ChatActivity
+from .app_feedback import feedback_targets
 from .client import AIServiceError
 from .codex_client import CodexAppServer, ProviderNotice, find_codex
 from .connections import ConnectionStore
@@ -18,6 +20,7 @@ from .cscs import ENDPOINT as CSCS_ENDPOINT
 from .cscs import CSCSProvider, capabilities, model_note
 from .image_drop import ImageDrop
 from .images import data_url
+from .issue_form import IssueForm
 from .openbis import repair_record_url
 from .providers import APIProvider
 from .rendering import action_history, action_receipt, action_title, render_text
@@ -85,16 +88,23 @@ class AssistantPanel(ipw.VBox):
         if adapter:
             adapter.dispatch = self._dispatch
         self.store = store or SessionStore()
+        feedback_landing = False
         if session_id is None:
             from IPython import get_ipython
 
             shell = get_ipython()
             url = shell.user_ns.get("jupyter_notebook_url", "") if shell else ""
-            session_id = parse_qs(urlparse(url).query).get("assistant_session", [None])[
-                0
-            ]
+            query = parse_qs(urlparse(url).query)
+            session_id = query.get("assistant_session", [None])[0]
+            feedback_landing = standalone and query.get("feedback") == ["1"]
         self.service = AssistantService(
-            adapter, self.store, None, apps_url, apps_root, page=self._page
+            adapter,
+            self.store,
+            None,
+            apps_url,
+            apps_root,
+            page=self._page,
+            review_feedback=self._review_feedback,
         )
         self._codex = None
         self._catalog = []
@@ -198,6 +208,8 @@ class AssistantPanel(ipw.VBox):
             description="Suggest a memory correction", layout=ipw.Layout(width="auto")
         )
         self.correction_output = ipw.VBox()
+        self.feedback_button = ipw.Button(description="Give app feedback")
+        self.feedback_output = ipw.VBox()
         history = ipw.HBox(
             [self.sessions, self.refresh, self.new],
             layout=ipw.Layout(flex_flow="row wrap"),
@@ -222,7 +234,11 @@ class AssistantPanel(ipw.VBox):
             self.image_drop,
             self.question,
             ipw.HBox([self.send, self.stop]),
-            self.correction_button,
+            ipw.HBox(
+                [self.feedback_button, self.correction_button],
+                layout=ipw.Layout(flex_flow="row wrap"),
+            ),
+            self.feedback_output,
             self.correction_output,
         ]
         self.tabs = None
@@ -280,7 +296,10 @@ class AssistantPanel(ipw.VBox):
         self.refresh_models.on_click(lambda _: self._background(self._fetch_models))
         self.sign_in.on_click(self._start_login)
         self.correction_button.on_click(self._correction)
+        self.feedback_button.on_click(self._open_feedback)
         self._attach_selection()
+        if feedback_landing:
+            self._review_feedback({})
         if autoconnect and self._loop is not None and self.provider.value == "codex":
             self._background(self._fetch_models)
 
@@ -669,6 +688,7 @@ class AssistantPanel(ipw.VBox):
                 self._apps_url,
                 self._apps_root,
                 page=self._page,
+                review_feedback=self._review_feedback,
             )
             self.skills_panel.turn.value = ()
             self.skills_panel.requested.clear()
@@ -687,6 +707,7 @@ class AssistantPanel(ipw.VBox):
             self.image_drop.clear()
             self.status.value = ""
             self.actions.children = []
+            self.feedback_output.children = []
             self.correction_output.children = []
             self.delete_confirmation.children = []
             self._render()
@@ -784,6 +805,11 @@ class AssistantPanel(ipw.VBox):
         for index, event in enumerate(history):
             if event["role"] == "tool":
                 value = evidence.get(index, {})
+                if event["metadata"].get("tool") == "published_app_feedback":
+                    chunks.append(
+                        render_text(f"[Created GitHub issue]({value['url']})")
+                    )
+                    continue
                 if value.get("confirmed_action_id"):
                     chunks.append(
                         action_receipt(
@@ -913,6 +939,7 @@ class AssistantPanel(ipw.VBox):
             self.refresh_models,
             self.sign_in,
             self.correction_button,
+            self.feedback_button,
             self.image_drop,
         ]:
             widget.disabled = busy
@@ -1082,6 +1109,35 @@ class AssistantPanel(ipw.VBox):
                 ]
             )
         self.actions.children = widgets
+
+    def _open_feedback(self, _):
+        app_id = getattr(self._adapter, "app_id", self._page)
+        self._review_feedback({"app_id": app_id})
+
+    def _review_feedback(self, draft):
+        def show():
+            sid = self.service.session_id
+
+            def record(url):
+                # Another page may have deleted this conversation during publication.
+                with suppress(ValueError):
+                    self.store.append(
+                        sid,
+                        "tool",
+                        json.dumps({"url": url}),
+                        tool="published_app_feedback",
+                    )
+
+            form = IssueForm(
+                feedback_targets(self._apps_root),
+                draft,
+                self._background,
+                self._dispatch,
+                record,
+            )
+            self.feedback_output.children = (form,)
+
+        self._dispatch(show)
 
     def _correction(self, _):
         from .feedback import prepare_draft, publish_draft

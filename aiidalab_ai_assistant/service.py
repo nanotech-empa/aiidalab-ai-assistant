@@ -4,6 +4,7 @@ import json
 import re
 import threading
 
+from .app_feedback import register_feedback
 from .context import retrieve
 from .images import data_url
 from .openbis import register_openbis
@@ -27,6 +28,7 @@ class AssistantService:
         apps_root=None,
         *,
         page="home",
+        review_feedback=None,
     ):
         self.store = store or SessionStore()
         self.session_id = session_id or self.store.create()
@@ -35,6 +37,7 @@ class AssistantService:
         self.cancel = threading.Event()
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
+        register_feedback(self.registry, apps_root, review_feedback)
         register_openbis(self.registry)
         register_transfer(self.registry, self.store, self.session_id, adapter)
         register_workflow_guides(self.registry)
