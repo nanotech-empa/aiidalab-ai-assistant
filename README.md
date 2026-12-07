@@ -53,9 +53,10 @@ registers its own controls.
 ## User feedback
 
 Choose **Give app feedback** in the standalone assistant or in an embedded panel.
-Select the affected app and **Bug report** or **Suggestion**, then enter a title
-and description. If an app crashes before its panel opens, use AI Assistant
-from Home, where **Give app feedback** opens the form directly. You can also ask the chat, for
+Select the affected app. Under **Issue type**, choose **Bug report**, **Feature request**
+or **Suggestion**, then enter a title and description. If an app crashes before
+its panel opens, use AI Assistant from Home, where **Give app feedback** opens
+the form directly. You can also ask the chat, for
 example, “Suggest CSV export for the spectrum viewer in Surfaces.” The
 assistant opens the same form with a draft that you can edit.
 

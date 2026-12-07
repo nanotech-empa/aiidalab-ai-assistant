@@ -61,10 +61,14 @@ def test_chat_and_manual_feedback_use_the_same_editable_form(
         panel.feedback_button.click()
         (form,) = panel.feedback_output.children
         assert form.app.value == app_feedback.ASSISTANT_ID
+        form.title.value = "Export a spectrum"
+        form.body.value = "Please add CSV."
+        assert form.kind.value == ""
         assert not form.browser.value and form.publish.layout.display == "none"
+        assert form.publish.disabled
         args = dict(
             app_id="surfaces",
-            kind="suggestion",
+            kind="feature",
             title="Export a spectrum",
             body="Please add CSV & units.",
         )
@@ -77,6 +81,11 @@ def test_chat_and_manual_feedback_use_the_same_editable_form(
         assert result["status"] == "draft" and not tool.pending
         (form,) = panel.feedback_output.children
         assert form.body.value == args["body"]
+        assert form.kind.label == "Feature request"
+        url = html.unescape(re.search(r'href="([^"]+)"', form.browser.value)[1])
+        assert parse_qs(urlsplit(url).query)["title"] == [
+            "[Feature request] Export a spectrum"
+        ]
         form.app.value = "orca"
         form.kind.value = "bug"
         form.title.value = "Crash #1"
@@ -93,7 +102,12 @@ def test_chat_and_manual_feedback_use_the_same_editable_form(
         panel.close()
 
 
-def test_confirmed_publication_sends_only_reviewed_fields_once(monkeypatch):
+@pytest.mark.parametrize(
+    "kind,label", [("suggestion", "Suggestion"), ("feature", "Feature request")]
+)
+def test_confirmed_publication_sends_only_reviewed_fields_once(
+    monkeypatch, kind, label
+):
     posts = []
 
     def gh(command, **kwargs):
@@ -110,7 +124,7 @@ def test_confirmed_publication_sends_only_reviewed_fields_once(monkeypatch):
 
     form = issue_form.IssueForm(
         {"orca": ("ORCA", "nanotech-empa/aiidalab-orca")},
-        dict(app_id="orca", kind="suggestion", title="Export", body="First draft"),
+        dict(app_id="orca", kind=kind, title="Export", body="First draft"),
         immediate,
         immediate,
     )
@@ -121,7 +135,7 @@ def test_confirmed_publication_sends_only_reviewed_fields_once(monkeypatch):
     form.publish.click()
     assert len(posts) == 1
     assert "repos/nanotech-empa/aiidalab-orca/issues" in posts[0][0]
-    assert posts[0][1] == {"title": "[Suggestion] Export", "body": "Please export CSV."}
+    assert posts[0][1] == {"title": f"[{label}] Export", "body": "Please export CSV."}
     assert (
         "https://github.com/nanotech-empa/aiidalab-orca/issues/17" in form.status.value
     )
@@ -136,8 +150,13 @@ def test_account_change_aborts_publication(monkeypatch):
 
 
 def test_long_browser_draft_remains_available_to_copy():
-    url, label = app_feedback.browser_link("nanotech-empa/aiidalab-tb", "X", "ö" * 2400)
-    assert url.endswith("/issues/new") and "copy" in label
+    title = "[Feature request] Export"
+    url, label = app_feedback.browser_link(
+        "nanotech-empa/aiidalab-tb", title, "ö" * 2400
+    )
+    assert urlsplit(url).path.endswith("/issues/new")
+    assert parse_qs(urlsplit(url).query) == {"title": [title]}
+    assert "copy the description" in label
 
 
 def test_home_feedback_link_opens_unselected_form_without_a_model(

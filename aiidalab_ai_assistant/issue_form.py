@@ -21,9 +21,11 @@ class IssueForm(ipw.VBox):
             ],
             value=draft.get("app_id") if draft.get("app_id") in targets else "",
         )
-        self.kind = ipw.ToggleButtons(
-            options=[(label, key) for key, label in KINDS.items()],
-            value=draft.get("kind", "bug"),
+        self.kind = ipw.Dropdown(
+            description="Issue type",
+            options=[("Choose an issue type", "")]
+            + [(label, key) for key, label in KINDS.items()],
+            value=draft.get("kind", ""),
         )
         self.title = ipw.Text(
             description="Title", value=draft.get("title", ""), layout=width
@@ -81,9 +83,9 @@ class IssueForm(ipw.VBox):
         self.destination.value = (
             f"GitHub repository: <b>{html.escape(repo)}</b>" if repo else ""
         )
-        title, body = self._payload()
+        body = self.body.value.strip()
         valid = (
-            bool(repo and self.title.value.strip() and body)
+            bool(repo and self.kind.value and self.title.value.strip() and body)
             and len(self.title.value.strip()) <= 200
             and len(body) <= 60000
         )
@@ -97,7 +99,7 @@ class IssueForm(ipw.VBox):
                 "Title limit: 200 characters. Description limit: 60,000 characters."
             )
         elif valid:
-            url, label = browser_link(repo, title, body)
+            url, label = browser_link(repo, *self._payload())
             self.browser.value = (
                 f'<a target="_blank" rel="noopener noreferrer" '
                 f'href="{html.escape(url, quote=True)}">{label}</a>'

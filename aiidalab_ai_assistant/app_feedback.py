@@ -21,7 +21,7 @@ TRACKER = re.compile(
     r"(?:/issues(?:/new)?)?/?\Z",
     re.ASCII,
 )
-KINDS = {"bug": "Bug report", "suggestion": "Suggestion"}
+KINDS = {"bug": "Bug report", "feature": "Feature request", "suggestion": "Suggestion"}
 
 
 def feedback_repository(directory, cfg):
@@ -99,7 +99,7 @@ def register_feedback(registry, apps_root=None, review=None):
 
     registry.add(
         "prepare_app_feedback",
-        "Prepare an editable GitHub bug report or suggestion for an installed app. "
+        "Draft a GitHub bug report, feature request or suggestion for an app. "
         "Use the app ID from list_apps. The user reviews and submits the draft.",
         object_schema(
             {
@@ -118,7 +118,9 @@ def browser_link(repo, title, body):
     base = f"https://github.com/{repo}/issues/new"
     link = base + "?" + urlencode({"title": title, "body": body})
     if len(link) > 8000:
-        return base, "Open GitHub and copy the title and description"
+        return base + "?" + urlencode(
+            {"title": title}
+        ), "Open GitHub and copy the description"
     return link, "Review and submit on GitHub"
 
 
