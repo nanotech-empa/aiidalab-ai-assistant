@@ -241,3 +241,36 @@ def test_preferences_migrate_from_old_database_without_conversation_context(tmp_
         "model": "chosen",
         "effort": "high",
     }
+
+
+def test_tool_heavy_conversation_retains_messages_and_limits_model_evidence(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    other = store.create()
+    store.append(other, "user", "Another researcher's question")
+    store.append(sid, "user", "Which project?")
+    store.append(sid, "assistant", "The selected project is ALPHA.")
+    for index in range(55):
+        store.append(sid, "tool", str(index), tool="lookup", arguments={})
+    store.append(sid, "user", "Which experiments are there?")
+
+    messages = store.history(sid, 50, keep_messages=True)
+    assert [e["content"] for e in messages if e["role"] != "tool"] == [
+        "Which project?",
+        "The selected project is ALPHA.",
+        "Which experiments are there?",
+    ]
+    assert [e["content"] for e in messages if e["role"] == "tool"] == [
+        str(index) for index in range(6, 55)
+    ]
+    panel._render()
+    assert (
+        panel.transcript.value.count('class="assistant-message assistant-message-user"')
+        == 2
+    )
+    assert '<div class="assistant-speaker">You</div>' in panel.transcript.value
+    assert '<div class="assistant-speaker">Assistant</div>' in panel.transcript.value
+    assert "Which project?" in panel.transcript.value
+    assert "Another researcher" not in panel.transcript.value
+    panel.close()

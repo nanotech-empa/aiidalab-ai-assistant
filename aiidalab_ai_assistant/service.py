@@ -38,7 +38,12 @@ class AssistantService:
         self.registry = ToolRegistry(self._audit)
         register_common(self.registry, self.store, self.session_id, apps_url, apps_root)
         register_feedback(self.registry, apps_root, review_feedback)
-        register_openbis(self.registry)
+        register_openbis(
+            self.registry,
+            save_preview=lambda name, data: self.store.save_preview(
+                self.session_id, name, data
+            ),
+        )
         register_transfer(self.registry, self.store, self.session_id, adapter)
         register_workflow_guides(self.registry)
         self.skills = SkillCatalog(self.store.directory)
@@ -138,7 +143,7 @@ class AssistantService:
             instructions += "\nRelevant dated knowledge:\n" + knowledge
             messages = []
             image_bytes = 0
-            for event in self.store.history(sid, 50):
+            for event in self.store.history(sid, 50, keep_messages=True):
                 if event["role"] in {"user", "assistant"}:
                     message = {"role": event["role"], "content": event["content"]}
                     attached = self.store.images(

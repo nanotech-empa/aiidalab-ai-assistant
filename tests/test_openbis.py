@@ -107,6 +107,31 @@ def test_record_links_visible_even_if_assistant_omits_them(tmp_path, legacy):
     panel.close()
 
 
+def test_bare_permids_link_to_evidence_in_the_same_answer(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    pid = "20000101000000000-42"
+    rows = openbis._links(
+        SimpleNamespace(url="https://example.org/openbis"),
+        [{"permId": pid, "code": "TEST"}],
+        "objects",
+    )
+    store.append(sid, "user", pid)
+    store.append(sid, "tool", json.dumps({"items": rows}), tool="openbis_search")
+    store.append(
+        sid, "assistant", f"The sample is **`{pid}`**. Unknown: 20000101000000000-99."
+    )
+    store.append(sid, "user", "Again?")
+    store.append(sid, "assistant", pid)
+    panel._render()
+    sections = panel.transcript.value.split('<div class="assistant-message-body">')[1:]
+    bodies = [part.split("</div>")[0] for part in sections]
+    assert "<a " not in bodies[0] and "<a " not in bodies[3]
+    assert bodies[1].count("<a ") == 1 and f"<code>{pid}</code></a>" in bodies[1]
+    panel.close()
+
+
 @pytest.fixture(autouse=True)
 def private_config(tmp_path, monkeypatch):
     config = tmp_path / "eln.json"
@@ -426,6 +451,38 @@ def test_incomplete_inventory_does_not_claim_latest(monkeypatch):
     result = openbis.recent_activity()
     assert result["complete"] is False
     assert "items" not in result
+
+
+def test_most_recent_registration_can_precede_latest_edit(monkeypatch):
+    records = [
+        {
+            "permId": "older",
+            "identifier": "/S/P/A",
+            "registrationDate": "2020-01-01",
+            "modificationDate": "2020-04-01",
+        },
+        {
+            "permId": "newer",
+            "identifier": "/S/P/B",
+            "registrationDate": "2020-03-01",
+            "modificationDate": "2020-03-01",
+        },
+        {"permId": "undated", "identifier": "/S/P/C"},
+    ]
+    monkeypatch.setattr(
+        openbis,
+        "connect",
+        lambda: SimpleNamespace(
+            url="https://example.org/openbis",
+            get_experiments=lambda **kw: things(records),
+        ),
+    )
+    assert openbis.recent_activity(limit=1)["items"][0]["permId"] == "older"
+    result = openbis.recent_activity(limit=1, date_field="registrationDate")
+    assert result["items"][0]["permId"] == "newer"
+    assert result["next_offset"] == 1 and result["undated"] == 1
+    page = openbis.recent_activity(limit=1, date_field="registrationDate", offset=1)
+    assert page["items"][0]["permId"] == "older"
 
 
 def test_guides_can_be_read_without_gaps_or_credentials():

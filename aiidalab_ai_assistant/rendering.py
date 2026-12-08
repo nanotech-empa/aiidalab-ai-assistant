@@ -7,7 +7,11 @@ from urllib.parse import urlparse
 
 from .openbis import repair_record_url
 
-TOKENS = re.compile(r"`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s)]+\)")
+TOKENS = re.compile(
+    r"`[^`\n]+`|\*\*[^*\n]+\*\*|(?<!\w)\*(?!\s)[^*\n]+?(?<!\s)\*(?!\w)|\[[^\]\n]+\]\([^\s)]+\)"
+    r"|(?<![\w-])\d{17}-\d+(?![\w-])"
+)
+LIST_ITEM = re.compile(r"^\s*([-*+]|\d+\.)\s+(.+)$")
 LINK = re.compile(r"\[([^\]]+)\]\(([^\s)]+)\)")
 
 
@@ -112,18 +116,30 @@ def action_history(history):
     return evidence, completed
 
 
-def inline(text):
+def inline(text, record_urls=None):
     result, position = [], 0
     for match in TOKENS.finditer(text):
         result.append(html.escape(text[position : match.start()]))
         token = match.group()
-        if token.startswith("`"):
-            result.append("<code>" + html.escape(token[1:-1]) + "</code>")
+        if token.startswith("`") or token[0].isdigit():
+            literal = token.strip("`")
+            label = html.escape(literal)
+            if token.startswith("`"):
+                label = "<code>" + label + "</code>"
+            url = (record_urls or {}).get(literal)
+            if url:
+                label = (
+                    f'<a href="{html.escape(url, quote=True)}" target="_blank" '
+                    f'rel="noopener noreferrer">{label}</a>'
+                )
+            result.append(label)
         elif token.startswith("**"):
-            result.append("<strong>" + inline(token[2:-2]) + "</strong>")
+            result.append("<strong>" + inline(token[2:-2], record_urls) + "</strong>")
+        elif token.startswith("*"):
+            result.append("<em>" + inline(token[1:-1], record_urls) + "</em>")
         else:
             label, url = LINK.fullmatch(token).groups()
-            label = html.escape(label)
+            label = inline(label)
             if urlparse(url).scheme.lower() not in {"", "http", "https"}:
                 result.append(label)
             else:
@@ -137,7 +153,7 @@ def inline(text):
     return "".join(result)
 
 
-def render_text(text):
+def render_text(text, record_urls=None):
     lines = text.splitlines()
     result, index = [], 0
     while index < len(lines):
@@ -167,7 +183,8 @@ def render_text(text):
                     "<tr>"
                     + "".join(
                         f'<{tag} style="text-align:left;padding:4px 8px;'
-                        f'overflow-wrap:anywhere">{inline(cell.strip())}</{tag}>'
+                        'overflow-wrap:normal">'
+                        f"{inline(cell.strip(), record_urls)}</{tag}>"
                         for cell in cells
                     )
                     + "</tr>"
@@ -180,14 +197,26 @@ def render_text(text):
                 index += 1
             index -= 1
             result.append(
+                '<div class="assistant-table">'
                 '<table style="border-collapse:collapse;max-width:100%;'
-                'white-space:normal">' + "".join(table) + "</table>"
+                'white-space:normal">' + "".join(table) + "</table></div>"
             )
         elif re.match(r"^#{1,6}\s", line):
             result.append(
-                "<strong>" + inline(re.sub(r"^#{1,6}\s+", "", line)) + "</strong>"
+                "<h4>" + inline(line.lstrip("#").lstrip(), record_urls) + "</h4>"
             )
+        elif item := LIST_ITEM.match(line):
+            ordered = item[1].endswith(".")
+            tag = "ol" if ordered else "ul"
+            start = f' start="{item[1][:-1]}"' if ordered and item[1] != "1." else ""
+            items = []
+            while item and item[1].endswith(".") == ordered:
+                items.append("<li>" + inline(item[2], record_urls) + "</li>")
+                index += 1
+                item = LIST_ITEM.match(lines[index]) if index < len(lines) else None
+            index -= 1
+            result.append(f"<{tag}{start}>" + "".join(items) + f"</{tag}>")
         else:
-            result.append(inline(line))
+            result.append(inline(line, record_urls))
         index += 1
     return "\n".join(result)

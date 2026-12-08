@@ -34,6 +34,8 @@ KINDS = {
     "datasets": "get_datasets",
 }
 RECORD_VIEWS = {
+    "spaces": "showSpacePageFromIdentifier",
+    "projects": "showProjectPageFromIdentifier",
     "objects": "showViewSamplePageFromPermId",
     "collections": "showExperimentPageFromIdentifier",
     "datasets": "showViewDataSetPageFromPermId",
@@ -187,7 +189,7 @@ def _records(things):
                         row[key] = value
             for key in ("parents", "children"):
                 row[key] = []
-                for related in obj.get(key, []):
+                for related in obj.get(key) or []:
                     value = related.get("identifier") or related.get("permId")
                     if isinstance(value, dict):
                         value = value.get("identifier") or value.get("permId")
@@ -255,7 +257,7 @@ def _links(client, rows, kind):
         if identifier:
             data = (
                 [row["identifier"], False]
-                if kind == "collections"
+                if kind in {"collections", "spaces", "projects"}
                 else {"permIdOrIdentifier": str(identifier)}
             )
             row["url"] = (
@@ -308,22 +310,104 @@ def repair_record_url(url):
     return urlunsplit(parts._replace(query=query))
 
 
-def session_user(client):
-    result = client._post_request(
+def _session_info(client):
+    return client._post_request(
         client.as_v3, {"method": "getSessionInformation", "params": [client.token]}
     )
-    return result["userName"]
+
+
+def session_user(client):
+    return _session_info(client)["userName"]
 
 
 @_guard
-def status():
+def status(include_user_details=False):
     client = connect()
+    info = _session_info(client)
+    person = info.get("person") or {}
+    details = {}
+    if include_user_details:
+        details = {
+            key: person[key]
+            for key in ("firstName", "lastName", "email", "registrationDate")
+            if person.get(key) is not None
+        }
+        if isinstance(details.get("registrationDate"), (int, float)):
+            details["registrationDate"] = datetime.fromtimestamp(
+                details["registrationDate"] / 1000, timezone.utc
+            ).isoformat()
     return _evidence(
         client,
         connected=True,
-        user_name=session_user(client),
+        user_name=info["userName"],
+        home_space=info.get("homeGroupCode") or (person.get("space") or {}).get("code"),
         operations="Inspection, application links and explicitly reviewed actions.",
         app_installed=(APP / "3_import_export_simulations.ipynb").is_file(),
+        **({"user_details": details} if include_user_details else {}),
+    )
+
+
+@_guard
+def directory(kind, space="", query="", offset=0, limit=20):
+    client = connect()
+    scope = {}
+    if kind == "my_projects":
+        if space:
+            raise ValueError(
+                "A personal project query takes its space from the session."
+            )
+        info = _session_info(client)
+        user = info["userName"]
+        space = info.get("homeGroupCode") or (
+            (info.get("person") or {}).get("space") or {}
+        ).get("code")
+        source = "session home space"
+        if not space:
+            candidate = "LAB205_" + user.upper()
+            matches = _records(
+                client.get_spaces(code=candidate, count=1, use_cache=False)
+            )
+            if not any(row.get("code") == candidate for row in matches):
+                return _evidence(
+                    client,
+                    user_name=user,
+                    items=[],
+                    home_space=None,
+                    message=(
+                        "No home space was reported and no matching EMPA personal "
+                        "space was visible. Ask which space to use."
+                    ),
+                )
+            space, source = (
+                candidate,
+                "visible space matching the EMPA personal-space convention",
+            )
+        scope = {"user_name": user, "space": space, "space_source": source}
+        kind = "projects"
+    if kind == "projects":
+        page = client.get_projects(space=space or None, count=limit, start_with=offset)
+    else:
+        page = client.get_spaces(count=limit, start_with=offset, use_cache=False)
+    rows = _records(page)
+    end = offset + len(rows)
+    for row in rows:
+        if kind == "spaces":
+            row["identifier"] = "/" + row["code"]
+    term = query.casefold()
+    hits = [
+        row
+        for row in rows
+        if any(
+            term in str(row.get(key) or "").casefold()
+            for key in ("code", "identifier", "description")
+        )
+    ]
+    return _evidence(
+        client,
+        items=_links(client, hits, kind),
+        **scope,
+        candidate_total=page.totalCount,
+        next_offset=end if rows and end < page.totalCount else None,
     )
 
 
@@ -412,7 +496,13 @@ def _search(
             if kind == "objects" and identifier.startswith("/")
             else "permId"
         )
-        arguments[key] = identifier
+        if kind == "collections" and identifier.startswith("/"):
+            parent, _, code = identifier.rpartition("/")
+            if project and project != parent:
+                raise ValueError("Experiment identifier and project disagree.")
+            arguments.update(project=parent, code=code)
+        else:
+            arguments[key] = identifier
     if related_to:
         if kind == "objects":
             arguments["withParents"] = related_to
@@ -421,7 +511,13 @@ def _search(
         else:
             raise ValueError("Use objects or datasets for related records.")
     if kind == "objects":
-        arguments["attrs"] = ["experiment", "parents", "children"]
+        arguments["attrs"] = [
+            "experiment",
+            "parents",
+            "children",
+            "registrator",
+            "modifier",
+        ]
         arguments["raw_response"] = True
     things = getattr(client, KINDS[kind])(**arguments)
     rows = _links(client, _records(things), kind)
@@ -477,8 +573,12 @@ def recent_activity(
     project="",
     limit=10,
     exclude_person="",
+    date_field="modificationDate",
+    offset=0,
 ):
     """Rank a bounded *complete* inventory; never mislabel a first page as latest."""
+    if date_field not in {"registrationDate", "modificationDate"}:
+        raise ValueError("Select registrationDate or modificationDate.")
     client = connect()
     rows = []
     total = None
@@ -506,29 +606,58 @@ def recent_activity(
             for row in rows
             if exclude_person.casefold() != str(row.get("modifier", "")).casefold()
         ]
-    rows.sort(key=lambda row: str(row.get("modificationDate") or ""), reverse=True)
+    rows.sort(key=lambda row: str(row.get(date_field) or ""), reverse=True)
+    end = offset + limit
     return _evidence(
         client,
         complete=True,
         scanned=total,
-        order_by="modificationDate descending",
+        order_by=f"{date_field} descending",
+        undated=sum(not row.get(date_field) for row in rows),
+        next_offset=end if end < len(rows) else None,
         excluded_modifier=exclude_person,
         interpretation=(
-            "Latest recorded modifications, not proof of who is currently working. "
+            "Ordered by entry registration. Physical performance dates require "
+            "separate evidence."
+            if date_field == "registrationDate"
+            else "Latest recorded edits do not establish current activity. "
             "Modification of a contained record may not update its collection."
         ),
-        items=_links(client, rows[:limit], kind),
+        items=_links(client, rows[offset:end], kind),
     )
 
 
 @_guard
-def guide(topic="workflows", start=0, length=12000):
+def guide(topic="workflows", start=0, length=12000, section=""):
     path = DOCS[topic]
     content = path.read_text()
+    digest = hashlib.sha256(content.encode()).hexdigest()
+    if section:
+        if topic != "schema":
+            raise ValueError("Sections are available for the schema guide.")
+        term = section.casefold().strip()
+        sections = re.split(r"(?=^### [^#])", content, flags=re.M)
+        matches = []
+        for block in sections:
+            heading = re.match(r"### ([^\n]+)", block)
+            code = re.search(r"^\* \*\*Code:\*\* `([^`]+)`", block, re.M)
+            if heading and (
+                heading[1].strip().casefold() == term
+                or (code and code[1].casefold() == term)
+            ):
+                matches.append(block)
+        if not matches:
+            return {
+                "source": path.name,
+                "sha256": digest,
+                "section": section,
+                "error": "No matching schema heading or code. Read the schema index.",
+            }
+        content = "\n".join(matches)
     return {
         "topic": topic,
         "source": path.name,
-        "sha256": hashlib.sha256(content.encode()).hexdigest(),
+        "sha256": digest,
         "text": content[start : start + length],
         "next_start": start + length if start + length < len(content) else None,
         "note": (
@@ -604,7 +733,7 @@ def open_gui(workflow, simulation_permid=""):
     }
 
 
-def register_openbis(registry):
+def register_openbis(registry, *, save_preview=None):
     # Optional app-owned domain services. Importing them never connects or loads
     # the legacy chatbot stack; tools use the same bounded read-only transport.
     try:
@@ -622,15 +751,37 @@ def register_openbis(registry):
     else:
         register_actions(registry)
     string = {"type": "string", "maxLength": 500}
+    if save_preview is not None:
+        from .openbis_preview import register_preview
+
+        register_preview(registry, save_preview)
     kind = {"enum": list(KINDS)}
     paging = {
         "limit": {"type": "integer", "minimum": 1, "maximum": 100},
         "offset": {"type": "integer", "minimum": 0},
     }
     registry.add(
+        "openbis_directory",
+        "For 'my projects' use kind=my_projects to resolve the user's personal space. "
+        "List visible spaces or projects using the other kinds. "
+        "Query matches codes and descriptions on each page. candidate_total is the "
+        "unfiltered total. Follow next_offset.",
+        object_schema(
+            {
+                "kind": {"enum": ["spaces", "projects", "my_projects"]},
+                "query": string,
+                "space": string,
+                **paging,
+            },
+            ["kind"],
+        ),
+        directory,
+    )
+    registry.add(
         "openbis_status",
-        "Check the configured openBIS connection without exposing credentials.",
-        object_schema(),
+        "Check the active openBIS identity and its reported home space. Request "
+        "include_user_details only for questions about the user's account details.",
+        object_schema({"include_user_details": {"type": "boolean"}}),
         status,
     )
     registry.add(
@@ -671,7 +822,8 @@ def register_openbis(registry):
     )
     registry.add(
         "openbis_recent_activity",
-        "Find latest recorded modifications in a complete account-visible inventory. "
+        "Rank a complete visible inventory by registrationDate or modificationDate. "
+        "Use registrationDate for the most recently recorded preparation. "
         "Defaults to EXPERIMENT collections. Narrow space/project/type for large "
         "inventories. exclude_person is an exact modifier ID; do not infer colleagues.",
         object_schema(
@@ -682,17 +834,21 @@ def register_openbis(registry):
                 "project": string,
                 "limit": paging["limit"],
                 "exclude_person": string,
+                "date_field": {"enum": ["registrationDate", "modificationDate"]},
+                "offset": paging["offset"],
             }
         ),
         recent_activity,
     )
     registry.add(
         "openbis_guide",
-        "Read the Git-versioned openBIS workflow how-to and app documentation.",
+        "Read app documentation. For the normative schema use topic=schema and "
+        "optionally section=exact type code or heading. Page with next_start.",
         object_schema(
             {
                 "topic": {"enum": list(DOCS)},
                 "start": paging["offset"],
+                "section": string,
                 "length": {"type": "integer", "minimum": 100, "maximum": 18000},
             }
         ),

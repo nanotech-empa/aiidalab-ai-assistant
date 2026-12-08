@@ -4,6 +4,16 @@ Use `openbis_guide` to read this how-to and the installed app's schema, molecula
 search and simulation documentation. This guide is versioned with the assistant.
 Use `openbis_status`, `openbis_schema`, `openbis_search` and
 `openbis_recent_activity` for current evidence.
+
+### Laboratory questions
+
+- Get the authenticated username from `openbis_status`. For “my projects” use `openbis_directory(kind="my_projects")`. This checks the session's home space or verifies the EMPA personal-space convention against visible spaces. Keep the returned project identifier for “what experiments do I have there?” List its collections of type `EXPERIMENT`, with names, registrators and registration dates.
+- For “what happened in this experiment?”, use `openbis_experiment_overview` with its exact identifier. Follow every member page. Distinguish preparations, measurements, measurement targets and instruments, dataset counts, and simulation records. Expand a selected preparation using `openbis_lab_detail`. For deposition conditions, use the settings record linked to that action and link it alongside the substance and the equipment slot. A device's current temperature is not the temperature recorded for a historical deposition.
+- For totals, use `openbis_inventory_totals` when registered. The component and instrument groups use the deployed type metadata. For a filtered search, use the server total only when all filters were applied by the server. The total from material and room searches can count candidates examined before local filtering.
+- Find publications by their documented name, DOI or abstract fields and process templates by type `PROCESS`. Follow an exact permID with `openbis_lab_detail` for the preparation or template steps, actions, instrument components or parent molecule. For a sample’s history, use `openbis_relationships` for its provenance and measurements, then inspect the selected steps. List every action in a separate row. Distinguish registration, modification and physical event dates.
+- Locate a room, then use `openbis_equipment_at` to see its equipment. To include components installed in an instrument, follow its permID and repeat the location query or inspect its explicit component fields. Follow every returned page before reporting a complete inventory.
+- For a substance or crystal, keep the physical record and its ideal concept distinct. If a drawing is requested, use the exact molecule permID in `openbis_molecule_preview`. If several previews exist, present the linked choices. The stored image is displayed in the local chat, with its dataset identifier. If a file cannot be shown, cite the openBIS record and give the reason.
+
 For a saved STM result, start with `openbis_search_spm_simulations` when
 registered. Supply mode `STM`, molecule, user-provided aliases and surface.
 It checks the stored `SPM_MODE` and the linked `MOLECULE` and surface, and
