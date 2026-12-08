@@ -35,6 +35,10 @@ def openbis_record_links(event):
         "openbis_recent_activity",
         "openbis_search_materials",
         "openbis_relationships",
+        "openbis_directory",
+        "openbis_lab_detail",
+        "openbis_equipment_at",
+        "openbis_molecule_preview",
     }:
         return []
     try:
@@ -822,6 +826,19 @@ class AssistantPanel(ipw.VBox):
                 if value.get("status") == "awaiting_confirmation":
                     pending_in_turn.append(value.get("action_id"))
                 record_links.extend(openbis_record_links(event))
+                if event["metadata"].get(
+                    "tool"
+                ) == "openbis_molecule_preview" and value.get("preview"):
+                    (image,) = self.store.images(
+                        self.service.session_id, [value["preview"]]
+                    )
+                    label = html.escape(
+                        f"openBIS molecular preview · {value['dataset_permid']}"
+                    )
+                    chunks.append(
+                        f'<figure><img src="{data_url(image)}" alt="{label}" '
+                        f'style="max-width:100%;max-height:320px"><figcaption>{label}</figcaption></figure>'
+                    )
                 if verbose:
                     chunks.append(
                         "<details><summary>"

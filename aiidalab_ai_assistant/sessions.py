@@ -157,29 +157,9 @@ class SessionStore:
             if not db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
                 raise ValueError("This conversation was deleted. Start a new chat.")
             if images:
-                records = []
-                for image in images:
-                    identifier = str(uuid.uuid4())
-                    db.execute(
-                        "INSERT INTO images VALUES (?,?,?,?,?,?,?)",
-                        (
-                            identifier,
-                            sid,
-                            image["name"],
-                            image["mime"],
-                            image["width"],
-                            image["height"],
-                            image["data"],
-                        ),
-                    )
-                    records.append(
-                        {"id": identifier}
-                        | {
-                            key: image[key]
-                            for key in ("name", "mime", "width", "height")
-                        }
-                    )
-                metadata["images"] = records
+                metadata["images"] = [
+                    self._insert_image(db, sid, image) for image in images
+                ]
             db.execute(
                 (
                     "INSERT INTO "
@@ -196,6 +176,36 @@ class SessionStore:
                     ),
                     (content[:70], sid),
                 )
+
+    @staticmethod
+    def _insert_image(db, sid, image):
+        identifier = str(uuid.uuid4())
+        db.execute(
+            "INSERT INTO images VALUES (?,?,?,?,?,?,?)",
+            (
+                identifier,
+                sid,
+                image["name"],
+                image["mime"],
+                image["width"],
+                image["height"],
+                image["data"],
+            ),
+        )
+        return {
+            "id": identifier,
+            **{key: image[key] for key in ("name", "mime", "width", "height")},
+        }
+
+    def save_preview(self, sid, name, content):
+        from .images import validate_image
+
+        image = validate_image(name, content)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
+                raise ValueError("This conversation was deleted.")
+            return self._insert_image(db, sid, image)
 
     def images(self, sid, records):
         result = []

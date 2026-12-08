@@ -4,6 +4,15 @@ Use `openbis_guide` to read this how-to and the installed app's schema, molecula
 search and simulation documentation. This guide is versioned with the assistant.
 Use `openbis_status`, `openbis_schema`, `openbis_search` and
 `openbis_recent_activity` for current evidence.
+
+### Laboratory questions
+
+- Resolve “my space” with `openbis_status`. A missing home space means the server did not supply one. Browse visible spaces or projects with `openbis_directory`. Its search filters each candidate page. For experiments in a project, query collections of type `EXPERIMENT` using the verified project identifier. For an experiment overview, query objects in its exact collection grouped by type, including `PREPARATION` and `MEASUREMENT_SESSION`.
+- For totals, use `openbis_inventory_totals` when registered. The component and instrument groups use the deployed type metadata. For a filtered search, use the server total only when all filters were applied by the server. The total from material and room searches can count candidates examined before local filtering.
+- Find publications by their documented name, DOI or abstract fields and process templates by type `PROCESS`. Follow an exact permID with `openbis_lab_detail` for the preparation or template steps, actions, instrument components or parent molecule. For a sample’s history, use `openbis_relationships` for its provenance and measurements, then inspect the selected steps. List every action in a separate row. Distinguish registration, modification and physical event dates.
+- Locate a room, then use `openbis_equipment_at` to see its equipment. To include components installed in an instrument, follow its permID and repeat the location query or inspect its explicit component fields. Follow every returned page before reporting a complete inventory.
+- For a substance or crystal, keep the physical record and its ideal concept distinct. If a drawing is requested, use the exact molecule permID in `openbis_molecule_preview`. If several previews exist, present the linked choices. The stored image is displayed in the local chat, with its dataset identifier. If a file cannot be shown, cite the openBIS record and give the reason.
+
 For a saved STM result, start with `openbis_search_spm_simulations` when
 registered. Supply mode `STM`, molecule, user-provided aliases and surface.
 It checks the stored `SPM_MODE` and the linked `MOLECULE` and surface, and
