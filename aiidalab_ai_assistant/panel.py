@@ -71,11 +71,12 @@ def openbis_record_links(event):
         record_type = row.get("type")
         if isinstance(record_type, str) and record_type:
             label = f"{label or 'Open record'} · {record_type}"
-        links.append(
+        item = (
             f'<li><a href="{html.escape(url, quote=True)}" target="_blank" '
             f'rel="noopener noreferrer">'
             f"{html.escape(str(label or 'Open record'))}</a></li>"
         )
+        links.append((str(row.get("permId") or ""), url, item))
     return links
 
 
@@ -804,14 +805,12 @@ class AssistantPanel(ipw.VBox):
 
         def show_record_links():
             if record_links:
-                links = list(dict.fromkeys(record_links))
+                links = list(dict.fromkeys(item for _, _, item in record_links))
                 listing = "<ul>" + "".join(links) + "</ul>"
                 if len(links) > 5:
                     listing = (
                         f"<details><summary>Open in openBIS ({len(links)} records)"
-                        "</summary>"
-                        + listing
-                        + "</details>"
+                        "</summary>" + listing + "</details>"
                     )
                 else:
                     listing = "<b>Open in openBIS</b>" + listing
@@ -887,10 +886,17 @@ class AssistantPanel(ipw.VBox):
                         f" · {meta['model']} · thinking: "
                         f"{meta.get('effort', 'default')}"
                     )
+                record_urls = {}
+                if role == "assistant":
+                    for permid, url, _ in record_links:
+                        if permid:
+                            previous = record_urls.setdefault(permid, url)
+                            if previous != url:
+                                record_urls[permid] = None
                 message = (
                     f'<div class="assistant-speaker">{html.escape(label)}</div>'
                     f'<div class="assistant-message-body">'
-                    f"{render_text(event['content'])}</div>"
+                    f"{render_text(event['content'], record_urls)}</div>"
                 )
                 if (
                     event["role"] == "assistant"

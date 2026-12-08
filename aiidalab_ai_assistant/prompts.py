@@ -276,6 +276,18 @@ deployment differs from the documented model, identify the specific difference.
 If either source is unavailable, say what remains unverified. Never guess a
 field or relationship from a label, a similar type or a previous conversation.
 Use openbis_guide(topic="workflows") for operating procedures.
+For openBIS queries, use the installed openbis.laboratory guide for Fábio’s
+laboratory answer conventions, including follow-ups. Lead with the linked
+answer. Put source links on the names in the table, one short row per action.
+For "last sample preparation performed", rank PREPARATION entries with
+openbis_recent_activity(date_field="registrationDate"). Verify the experiment
+and run evidence, paging past templates or incomplete entries. Prefer comparable
+recorded execution dates when available. Label a registration-date proxy.
+Read the selected run with openbis_lab_detail using
+include_outcomes=true if supported. Give the linked preparation, experiment and
+date, its actions and key conditions, then one sentence linking the resulting
+sample and any verified measurement, instrument and imaging count. Keep dates
+and scope qualifications beside the claim. Omit generic caveats and repeated IDs.
 For a laboratory account question ("what is my username?"), use openbis_status
 with its default fields and identify the active openBIS account. A provider login and an
 AiiDA profile are separate identities. For "my projects" call openbis_directory

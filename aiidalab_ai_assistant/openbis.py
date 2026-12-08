@@ -573,8 +573,12 @@ def recent_activity(
     project="",
     limit=10,
     exclude_person="",
+    date_field="modificationDate",
+    offset=0,
 ):
     """Rank a bounded *complete* inventory; never mislabel a first page as latest."""
+    if date_field not in {"registrationDate", "modificationDate"}:
+        raise ValueError("Select registrationDate or modificationDate.")
     client = connect()
     rows = []
     total = None
@@ -602,18 +606,24 @@ def recent_activity(
             for row in rows
             if exclude_person.casefold() != str(row.get("modifier", "")).casefold()
         ]
-    rows.sort(key=lambda row: str(row.get("modificationDate") or ""), reverse=True)
+    rows.sort(key=lambda row: str(row.get(date_field) or ""), reverse=True)
+    end = offset + limit
     return _evidence(
         client,
         complete=True,
         scanned=total,
-        order_by="modificationDate descending",
+        order_by=f"{date_field} descending",
+        undated=sum(not row.get(date_field) for row in rows),
+        next_offset=end if end < len(rows) else None,
         excluded_modifier=exclude_person,
         interpretation=(
-            "Latest recorded modifications, not proof of who is currently working. "
+            "Ordered by entry registration. Physical performance dates require "
+            "separate evidence."
+            if date_field == "registrationDate"
+            else "Latest recorded edits do not establish current activity. "
             "Modification of a contained record may not update its collection."
         ),
-        items=_links(client, rows[:limit], kind),
+        items=_links(client, rows[offset:end], kind),
     )
 
 
@@ -812,7 +822,8 @@ def register_openbis(registry, *, save_preview=None):
     )
     registry.add(
         "openbis_recent_activity",
-        "Find latest recorded modifications in a complete account-visible inventory. "
+        "Rank a complete visible inventory by registrationDate or modificationDate. "
+        "Use registrationDate for the most recently recorded preparation. "
         "Defaults to EXPERIMENT collections. Narrow space/project/type for large "
         "inventories. exclude_person is an exact modifier ID; do not infer colleagues.",
         object_schema(
@@ -823,6 +834,8 @@ def register_openbis(registry, *, save_preview=None):
                 "project": string,
                 "limit": paging["limit"],
                 "exclude_person": string,
+                "date_field": {"enum": ["registrationDate", "modificationDate"]},
+                "offset": paging["offset"],
             }
         ),
         recent_activity,
