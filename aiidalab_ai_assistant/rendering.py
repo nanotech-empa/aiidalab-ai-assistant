@@ -7,7 +7,10 @@ from urllib.parse import urlparse
 
 from .openbis import repair_record_url
 
-TOKENS = re.compile(r"`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s)]+\)")
+TOKENS = re.compile(
+    r"`[^`\n]+`|\*\*[^*\n]+\*\*|(?<!\w)\*(?!\s)[^*\n]+?(?<!\s)\*(?!\w)|\[[^\]\n]+\]\([^\s)]+\)"
+)
+LIST_ITEM = re.compile(r"^\s*([-*+]|\d+\.)\s+(.+)$")
 LINK = re.compile(r"\[([^\]]+)\]\(([^\s)]+)\)")
 
 
@@ -121,9 +124,11 @@ def inline(text):
             result.append("<code>" + html.escape(token[1:-1]) + "</code>")
         elif token.startswith("**"):
             result.append("<strong>" + inline(token[2:-2]) + "</strong>")
+        elif token.startswith("*"):
+            result.append("<em>" + inline(token[1:-1]) + "</em>")
         else:
             label, url = LINK.fullmatch(token).groups()
-            label = html.escape(label)
+            label = inline(label)
             if urlparse(url).scheme.lower() not in {"", "http", "https"}:
                 result.append(label)
             else:
@@ -180,13 +185,23 @@ def render_text(text):
                 index += 1
             index -= 1
             result.append(
+                '<div class="assistant-table">'
                 '<table style="border-collapse:collapse;max-width:100%;'
-                'white-space:normal">' + "".join(table) + "</table>"
+                'white-space:normal">' + "".join(table) + "</table></div>"
             )
         elif re.match(r"^#{1,6}\s", line):
-            result.append(
-                "<strong>" + inline(re.sub(r"^#{1,6}\s+", "", line)) + "</strong>"
-            )
+            result.append("<h4>" + inline(re.sub(r"^#{1,6}\s+", "", line)) + "</h4>")
+        elif item := LIST_ITEM.match(line):
+            ordered = item[1].endswith(".")
+            tag = "ol" if ordered else "ul"
+            start = f' start="{item[1][:-1]}"' if ordered and item[1] != "1." else ""
+            items = []
+            while item and item[1].endswith(".") == ordered:
+                items.append("<li>" + inline(item[2]) + "</li>")
+                index += 1
+                item = LIST_ITEM.match(lines[index]) if index < len(lines) else None
+            index -= 1
+            result.append(f"<{tag}{start}>" + "".join(items) + f"</{tag}>")
         else:
             result.append(inline(line))
         index += 1

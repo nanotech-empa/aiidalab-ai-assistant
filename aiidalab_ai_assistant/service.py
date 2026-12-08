@@ -143,7 +143,7 @@ class AssistantService:
             instructions += "\nRelevant dated knowledge:\n" + knowledge
             messages = []
             image_bytes = 0
-            for event in self.store.history(sid, 50):
+            for event in self.store.history(sid, 50, keep_messages=True):
                 if event["role"] in {"user", "assistant"}:
                     message = {"role": event["role"], "content": event["content"]}
                     attached = self.store.images(

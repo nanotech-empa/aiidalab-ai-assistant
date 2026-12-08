@@ -37,6 +37,7 @@ def openbis_record_links(event):
         "openbis_relationships",
         "openbis_directory",
         "openbis_lab_detail",
+        "openbis_experiment_overview",
         "openbis_equipment_at",
         "openbis_molecule_preview",
     }:
@@ -46,7 +47,14 @@ def openbis_record_links(event):
     except (TypeError, ValueError):
         return []
     links = []
-    for row in result.get("items", []) if isinstance(result, dict) else []:
+    if not isinstance(result, dict):
+        return []
+    rows = list(result.get("items", []))
+    if event["metadata"].get("tool") == "openbis_experiment_overview":
+        if result.get("experiment"):
+            rows.insert(0, result["experiment"])
+        rows.extend(result.get("measurement_parents", []))
+    for row in rows:
         url = row.get("url", "")
         if not isinstance(url, str) or urlparse(url).scheme != "https":
             continue
@@ -796,14 +804,23 @@ class AssistantPanel(ipw.VBox):
 
         def show_record_links():
             if record_links:
+                links = list(dict.fromkeys(record_links))
+                listing = "<ul>" + "".join(links) + "</ul>"
+                if len(links) > 5:
+                    listing = (
+                        f"<details><summary>Open in openBIS ({len(links)} records)"
+                        "</summary>"
+                        + listing
+                        + "</details>"
+                    )
+                else:
+                    listing = "<b>Open in openBIS</b>" + listing
                 chunks.append(
-                    '<div class="assistant-record-links"><b>Open in openBIS</b><ul>'
-                    + "".join(dict.fromkeys(record_links))
-                    + "</ul></div>"
+                    '<div class="assistant-record-links">' + listing + "</div>"
                 )
                 record_links.clear()
 
-        history = self.store.history(self.service.session_id)
+        history = self.store.history(self.service.session_id, limit=-1)
         evidence, completed = action_history(history)
         pending_in_turn = []
         for index, event in enumerate(history):
@@ -859,15 +876,20 @@ class AssistantPanel(ipw.VBox):
                     show_record_links()
                     pending_in_turn.clear()
                 meta = event["metadata"]
-                label = event["role"].capitalize()
+                role = event["role"]
+                label = "You" if role == "user" else role.capitalize()
+                style = role if role in {"user", "assistant", "error"} else "notice"
+                chunks.append(
+                    f'<article class="assistant-message assistant-message-{style}">'
+                )
                 if verbose and meta.get("model"):
                     label += (
                         f" · {meta['model']} · thinking: "
                         f"{meta.get('effort', 'default')}"
                     )
                 message = (
-                    f"<p><b>{html.escape(label)}</b></p>"
-                    f'<div style="white-space:pre-wrap">'
+                    f'<div class="assistant-speaker">{html.escape(label)}</div>'
+                    f'<div class="assistant-message-body">'
                     f"{render_text(event['content'])}</div>"
                 )
                 if (
@@ -909,12 +931,12 @@ class AssistantPanel(ipw.VBox):
                         'style="max-width:260px;max-height:200px;object-fit:contain"></a>'
                         f"<figcaption>{name}</figcaption></figure>"
                     )
+                chunks.append("</article>")
         show_record_links()
         self.transcript.value = "".join(chunks)
-        # Conversation totals include older events beyond the rendered context.
         recorded = [
             event["metadata"]["usage"]
-            for event in self.store.history(self.service.session_id, limit=-1)
+            for event in history
             if event["metadata"].get("usage")
         ]
         total = sum(u["total_tokens"] for u in recorded)

@@ -231,13 +231,26 @@ class SessionStore:
                 )
         return result
 
-    def history(self, sid, limit=50):
+    def history(self, sid, limit=50, *, keep_messages=False):
+        query = (
+            "SELECT role,content,metadata,created FROM events WHERE session=:sid "
+            "ORDER BY id DESC LIMIT :limit"
+        )
+        if keep_messages:
+            # A laboratory lookup can produce many tool calls between two replies.
+            query = """
+                SELECT role,content,metadata,created FROM events WHERE id IN (
+                    SELECT id FROM (
+                        SELECT id FROM events WHERE session=:sid
+                        ORDER BY id DESC LIMIT :limit
+                    ) UNION SELECT id FROM (
+                        SELECT id FROM events WHERE session=:sid
+                        AND role IN ('user','assistant') ORDER BY id DESC LIMIT :limit
+                    )
+                ) ORDER BY id DESC
+            """
         with self.connect() as db:
-            rows = db.execute(
-                "SELECT role,content,metadata,created FROM events WHERE session=? "
-                "ORDER BY id DESC LIMIT ?",
-                (sid, limit),
-            ).fetchall()
+            rows = db.execute(query, {"sid": sid, "limit": limit}).fetchall()
         return [
             dict(role=r, content=c, metadata=json.loads(m), created=t)
             for r, c, m, t in reversed(rows)

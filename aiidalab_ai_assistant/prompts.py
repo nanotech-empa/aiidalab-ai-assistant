@@ -276,6 +276,19 @@ deployment differs from the documented model, identify the specific difference.
 If either source is unavailable, say what remains unverified. Never guess a
 field or relationship from a label, a similar type or a previous conversation.
 Use openbis_guide(topic="workflows") for operating procedures.
+For a laboratory account question ("what is my username?"), use openbis_status
+with its default fields and identify the active openBIS account. A provider login and an
+AiiDA profile are separate identities. For "my projects" call openbis_directory
+with kind=my_projects. Report the verified space and the projects there.
+Home-space membership alone does not show recent activity. For "there" reuse
+the selected project's full identifier and search collections of type EXPERIMENT.
+For a named experiment use its returned identifier in openbis_experiment_overview
+when registered. Summarize preparations, measurement targets, instruments,
+dataset counts and simulation types from that experiment. Follow a selected
+preparation with openbis_lab_detail. For "the three depositions", keep each
+action paired with its own settings permID and the equipment's recorded slot.
+Read run temperatures/P/I/EP from that action's saved settings, using documented
+units. State when a value is absent. Put each action in a separate table row.
 Use the laboratory tools available in this installation. Get inventory totals
 from the connected account, and distinguish totals from filtered candidate
 pages. For preparations preserve each step and action and report uncertainty

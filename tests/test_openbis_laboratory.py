@@ -102,6 +102,28 @@ def test_directory_follows_filtered_pages_and_produces_space_link(monkeypatch):
     )
 
 
+def test_my_projects_requires_a_reported_or_visible_personal_space(monkeypatch):
+    spaces = Mock(
+        return_value=SimpleNamespace(df=pd.DataFrame([{"code": "LAB205_TESTER"}]))
+    )
+    projects = Mock(return_value=SimpleNamespace(df=pd.DataFrame(), totalCount=0))
+    client = SimpleNamespace(
+        url="https://test.invalid", get_spaces=spaces, get_projects=projects
+    )
+    monkeypatch.setattr(bridge, "connect", lambda: client)
+    session = {"userName": "tester"}
+    monkeypatch.setattr(bridge, "_session_info", lambda client: session)
+    result = bridge.directory("my_projects")
+    assert result["space"] == "LAB205_TESTER" and "convention" in result["space_source"]
+    projects.assert_called_once_with(space="LAB205_TESTER", count=20, start_with=0)
+    spaces.return_value.df = pd.DataFrame([{"code": "LAB205_TESTER_2"}])
+    assert bridge.directory("my_projects")["home_space"] is None
+    assert projects.call_count == 1
+    session["homeGroupCode"] = "PERSONAL"
+    assert bridge.directory("my_projects")["space"] == "PERSONAL"
+    assert spaces.call_count == 2
+
+
 def test_preview_only_saves_verified_dataset_to_own_conversation(monkeypatch, tmp_path):
     store = SessionStore(tmp_path)
     sid, other = store.create(), store.create()

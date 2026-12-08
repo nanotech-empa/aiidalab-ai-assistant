@@ -350,6 +350,40 @@ def status(include_user_details=False):
 @_guard
 def directory(kind, space="", query="", offset=0, limit=20):
     client = connect()
+    scope = {}
+    if kind == "my_projects":
+        if space:
+            raise ValueError(
+                "A personal project query takes its space from the session."
+            )
+        info = _session_info(client)
+        user = info["userName"]
+        space = info.get("homeGroupCode") or (
+            (info.get("person") or {}).get("space") or {}
+        ).get("code")
+        source = "session home space"
+        if not space:
+            candidate = "LAB205_" + user.upper()
+            matches = _records(
+                client.get_spaces(code=candidate, count=1, use_cache=False)
+            )
+            if not any(row.get("code") == candidate for row in matches):
+                return _evidence(
+                    client,
+                    user_name=user,
+                    items=[],
+                    home_space=None,
+                    message=(
+                        "No home space was reported and no matching EMPA personal "
+                        "space was visible. Ask which space to use."
+                    ),
+                )
+            space, source = (
+                candidate,
+                "visible space matching the EMPA personal-space convention",
+            )
+        scope = {"user_name": user, "space": space, "space_source": source}
+        kind = "projects"
     if kind == "projects":
         page = client.get_projects(space=space or None, count=limit, start_with=offset)
     else:
@@ -371,6 +405,7 @@ def directory(kind, space="", query="", offset=0, limit=20):
     return _evidence(
         client,
         items=_links(client, hits, kind),
+        **scope,
         candidate_total=page.totalCount,
         next_offset=end if rows and end < page.totalCount else None,
     )
@@ -461,7 +496,13 @@ def _search(
             if kind == "objects" and identifier.startswith("/")
             else "permId"
         )
-        arguments[key] = identifier
+        if kind == "collections" and identifier.startswith("/"):
+            parent, _, code = identifier.rpartition("/")
+            if project and project != parent:
+                raise ValueError("Experiment identifier and project disagree.")
+            arguments.update(project=parent, code=code)
+        else:
+            arguments[key] = identifier
     if related_to:
         if kind == "objects":
             arguments["withParents"] = related_to
@@ -711,12 +752,13 @@ def register_openbis(registry, *, save_preview=None):
     }
     registry.add(
         "openbis_directory",
-        "List visible spaces or projects. For projects supply an exact space code. "
+        "For 'my projects' use kind=my_projects to resolve the user's personal space. "
+        "List visible spaces or projects using the other kinds. "
         "Query matches codes and descriptions on each page. candidate_total is the "
         "unfiltered total. Follow next_offset.",
         object_schema(
             {
-                "kind": {"enum": ["spaces", "projects"]},
+                "kind": {"enum": ["spaces", "projects", "my_projects"]},
                 "query": string,
                 "space": string,
                 **paging,

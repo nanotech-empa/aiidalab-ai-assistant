@@ -15,6 +15,35 @@ export default {
         }
         .assistant-activity [hidden] { display:none !important; }
         .assistant-transcript { overflow-anchor:none; }
+        .assistant-transcript .widget-html-content { flex:1; min-width:0; }
+        .assistant-transcript .assistant-message {
+          box-sizing:border-box; width:fit-content; max-width:min(94%, 84ch);
+          margin:6px auto 12px 0; padding:10px 14px; border-radius:12px;
+          border:1px solid var(--jp-border-color2,#d8dfe7);
+          background:var(--jp-layout-color1,#fff); color:var(--jp-content-font-color1,#172331);
+          line-height:1.5; overflow-wrap:anywhere;
+        }
+        .assistant-transcript .assistant-message-user {
+          margin-left:auto; margin-right:0; max-width:min(84%,72ch);
+          color:#fff; background:#14549a; border-color:#14549a; border-bottom-right-radius:3px;
+        }
+        .assistant-transcript .assistant-message-assistant { border-bottom-left-radius:3px; }
+        .assistant-transcript .assistant-message-error { border-inline-start:4px solid #b24725; }
+        .assistant-transcript .assistant-speaker { font-size:.86em; font-weight:700; margin-bottom:4px; }
+        .assistant-transcript .assistant-message-body { white-space:pre-line; }
+        .assistant-transcript .assistant-message-body :is(ul,ol,table) { white-space:normal; }
+        .assistant-transcript .assistant-message-body :is(ul,ol) { padding-inline-start:1.6em; margin:.25em 0; }
+        .assistant-transcript .assistant-message-body h4 { font-size:1.07em; margin:.4em 0 .15em; }
+        .assistant-transcript .assistant-message-body code { padding:.05em .25em; background:var(--jp-layout-color2,#eff2f5); border-radius:3px; }
+        .assistant-transcript .assistant-message a { text-decoration:underline; }
+        .assistant-transcript .assistant-message-user :is(a,code,strong,em,h4) { color:inherit; }
+        .assistant-transcript .assistant-message-user code { background:#0e427d; }
+        .assistant-transcript .assistant-table { max-width:100%; overflow-x:auto; }
+        .assistant-transcript .assistant-table th { font-weight:700; }
+        .assistant-transcript .assistant-table :is(td,th) { border:1px solid var(--jp-border-color2,#d8dfe7); }
+        .assistant-transcript .assistant-table tr:nth-child(even) { background:var(--jp-layout-color2,#eff2f5); }
+        .assistant-transcript .assistant-message-user tr:nth-child(even) { background:#0e427d; }
+        .assistant-transcript .assistant-record-links { margin-top:.65em; }
         @keyframes assistant-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .assistant-activity .activity-spinner { animation:none; } }
       </style>
