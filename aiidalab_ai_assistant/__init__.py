@@ -5,4 +5,4 @@ from .panel import AssistantPanel
 SupportAssistantApp = AssistantPanel
 
 __all__ = ["AssistantPanel", "SupportAssistantApp"]
-__version__ = "0.4.0"
+__version__ = "0.5.0"
