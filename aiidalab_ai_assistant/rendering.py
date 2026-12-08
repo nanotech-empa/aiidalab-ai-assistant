@@ -172,7 +172,7 @@ def render_text(text):
                     "<tr>"
                     + "".join(
                         f'<{tag} style="text-align:left;padding:4px 8px;'
-                        f'overflow-wrap:anywhere">{inline(cell.strip())}</{tag}>'
+                        f'overflow-wrap:normal">{inline(cell.strip())}</{tag}>'
                         for cell in cells
                     )
                     + "</tr>"

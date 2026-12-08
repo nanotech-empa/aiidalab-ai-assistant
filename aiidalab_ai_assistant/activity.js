@@ -28,6 +28,7 @@ export default {
           color:#fff; background:#14549a; border-color:#14549a; border-bottom-right-radius:3px;
         }
         .assistant-transcript .assistant-message-assistant { border-bottom-left-radius:3px; }
+        .assistant-transcript .assistant-message-assistant:has(.assistant-table) { max-width:min(100%,110ch); }
         .assistant-transcript .assistant-message-error { border-inline-start:4px solid #b24725; }
         .assistant-transcript .assistant-speaker { font-size:.86em; font-weight:700; margin-bottom:4px; }
         .assistant-transcript .assistant-message-body { white-space:pre-line; }
@@ -40,6 +41,7 @@ export default {
         .assistant-transcript .assistant-message-user code { background:#0e427d; }
         .assistant-transcript .assistant-table { max-width:100%; overflow-x:auto; }
         .assistant-transcript .assistant-table th { font-weight:700; }
+        .assistant-transcript .assistant-table code { white-space:nowrap; }
         .assistant-transcript .assistant-table :is(td,th) { border:1px solid var(--jp-border-color2,#d8dfe7); }
         .assistant-transcript .assistant-table tr:nth-child(even) { background:var(--jp-layout-color2,#eff2f5); }
         .assistant-transcript .assistant-message-user tr:nth-child(even) { background:#0e427d; }
