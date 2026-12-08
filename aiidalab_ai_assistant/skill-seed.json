@@ -1,5 +1,5 @@
 {
-  "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+  "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
   "skills": {
     "aiida-process-results": {
       "id": "aiida-process-results",
@@ -16,7 +16,7 @@
         "AiiDA"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
       "tree": "b693fec6717fa432f03cc94c8b25e4f0ad48dba9"
     },
     "aiidalab-app-workflows": {
@@ -34,7 +34,7 @@
         "AiiDAlab"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
       "tree": "7206fa2f3d3f96e8cbcdfa9b59b9c97298c5a290"
     },
     "openbis-records": {
@@ -52,8 +52,8 @@
         "openBIS"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
-      "tree": "16e3f68cca482a249ec9be89db065b56d0b3ca1e"
+      "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
+      "tree": "69b0aebccb53ce26330c8c64b8f765a44679bb7e"
     },
     "aiida-openbis-transfer": {
       "id": "aiida-openbis-transfer",
@@ -78,7 +78,7 @@
         "openBIS"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
+      "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
       "tree": "bcf7858456cee541240619e112d8daa736bd29dd"
     },
     "aiidalab-quantum-workflows": {
@@ -106,8 +106,8 @@
         "managed-workflows-quickstart"
       ],
       "repository": "nanotech-empa/aiida-aiidalab-dev",
-      "revision": "5d2579f3a3eef0ab6a64940b8c27bbde3655034c",
-      "tree": "953df24f1e00b613c2c50c4aaea6520fd23df8ea"
+      "revision": "4f59f07bfee35e71b26111345fc6205ef209986a",
+      "tree": "02d58ca0c8833b80e36bc11ed616a9a80fe6692f"
     },
     "simulate-fermionic-systems": {
       "id": "simulate-fermionic-systems",
