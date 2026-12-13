@@ -799,9 +799,20 @@ class AssistantPanel(ipw.VBox):
     def _render(self):
         chunks = []
         record_links = []
+        tool_diagnostics = []
         verbose = self.verbose.value
         self.guidance_note.layout.display = "" if verbose else "none"
         self.usage.layout.display = "" if verbose else "none"
+
+        def show_tool_diagnostics():
+            if tool_diagnostics:
+                chunks.append(
+                    '<details class="assistant-tool-diagnostics">'
+                    "<summary>Technical details</summary>"
+                    + "".join(tool_diagnostics)
+                    + "</details>"
+                )
+                tool_diagnostics.clear()
 
         def show_record_links():
             if record_links:
@@ -826,11 +837,13 @@ class AssistantPanel(ipw.VBox):
             if event["role"] == "tool":
                 value = evidence.get(index, {})
                 if event["metadata"].get("tool") == "published_app_feedback":
+                    show_tool_diagnostics()
                     chunks.append(
                         render_text(f"[Created GitHub issue]({value['url']})")
                     )
                     continue
                 if value.get("confirmed_action_id"):
+                    show_tool_diagnostics()
                     chunks.append(
                         action_receipt(
                             event["metadata"]["tool"],
@@ -865,12 +878,23 @@ class AssistantPanel(ipw.VBox):
                     )
                 else:
                     if value.get("error") and not value.get("corrected_in_turn"):
-                        chunks.append(
-                            "<p><b>Action failed</b></p><div>"
+                        tool_diagnostics.append(
+                            "<p><b>"
+                            + html.escape(event["metadata"].get("tool", "Tool"))
+                            + "</b></p><div>"
                             + render_text(str(value["error"]))
-                            + "</div>"
+                            + '</div><pre style="white-space:pre-wrap">'
+                            + html.escape(
+                                json.dumps(
+                                    event["metadata"].get("arguments", {}),
+                                    indent=2,
+                                    ensure_ascii=False,
+                                )
+                            )
+                            + "</pre>"
                         )
             else:
+                show_tool_diagnostics()
                 if event["role"] == "user":
                     show_record_links()
                     pending_in_turn.clear()
@@ -938,6 +962,7 @@ class AssistantPanel(ipw.VBox):
                         f"<figcaption>{name}</figcaption></figure>"
                     )
                 chunks.append("</article>")
+        show_tool_diagnostics()
         show_record_links()
         self.transcript.value = "".join(chunks)
         recorded = [
