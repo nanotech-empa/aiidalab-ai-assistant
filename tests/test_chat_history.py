@@ -1,3 +1,5 @@
+import json
+from html.parser import HTMLParser
 from types import SimpleNamespace
 
 import ipywidgets as ipw
@@ -21,6 +23,145 @@ def saved_chat(store, title="Saved question"):
 def confirm_delete(panel, all_chats=False):
     (panel.delete_all if all_chats else panel.delete_this).click()
     panel.delete_confirmation.children[1].children[0].click()
+
+
+def text_outside_details(markup):
+    class TranscriptText(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.depth = 0
+            self.text = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "details":
+                assert "open" not in dict(attrs)
+                self.depth += 1
+
+        def handle_endtag(self, tag):
+            if tag == "details":
+                self.depth -= 1
+
+        def handle_data(self, data):
+            if not self.depth:
+                self.text.append(data)
+
+    parser = TranscriptText()
+    parser.feed(markup)
+    return "".join(parser.text)
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_intermediate_tool_errors_are_folded_during_work_and_after_reload(
+    tmp_path, finished
+):
+    store = SessionStore(tmp_path)
+    sid = store.create()
+    store.append(sid, "user", "Check the NEB continuations")
+    error = "This command is not an inspection command."
+    commands = [
+        ["node", "description", "--help"],
+        ["node", "label", "--help"],
+        ["node", "graph", "generate", "--help"],
+        ["node", "list", "--help"],
+    ]
+    for command in commands:
+        store.append(
+            sid,
+            "tool",
+            json.dumps({"error": error, "error_type": "ValueError"}),
+            tool="run_verdi",
+            arguments={"arguments": command},
+        )
+    store.append(
+        sid,
+        "tool",
+        '{"returncode": 0, "output": "Verified restart inputs"}',
+        tool="run_verdi",
+        arguments={"arguments": ["process", "show", "123"]},
+    )
+    answer = "There are two separate continuations of the same NEB."
+    if finished:
+        store.append(sid, "assistant", answer)
+    original_history = store.history(sid, limit=-1)
+
+    for _ in range(2):
+        panel = AssistantPanel(store=store, session_id=sid, autoconnect=False)
+        panel.refresh.click()
+        markup = panel.transcript.value
+        visible = text_outside_details(markup)
+        assert "Action failed" not in visible and error not in visible
+        assert (answer in visible) == finished
+        assert markup.count('class="assistant-tool-diagnostics"') == 1
+        assert markup.count(error) == len(commands)
+        assert "description" in markup and "generate" in markup
+        panel.verbose.value = True
+        assert error in panel.transcript.value
+        assert 'class="assistant-tool-diagnostics"' not in panel.transcript.value
+        panel.close()
+    assert store.history(sid, limit=-1) == original_history
+
+
+def test_conversation_and_confirmed_action_failures_remain_visible(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    store.append(sid, "user", "Resume the process")
+    store.append(
+        sid,
+        "tool",
+        '{"error": "Intermediate lookup failed"}',
+        tool="run_verdi",
+        arguments={"arguments": ["process", "show", "123"]},
+    )
+    store.append(
+        sid,
+        "tool",
+        json.dumps(
+            {
+                "confirmed_action_id": "approved-action",
+                "result": {"returncode": 1, "output": "The daemon is unavailable"},
+            }
+        ),
+        tool="control_process",
+        arguments={"identifier": "process-uuid", "action": "play"},
+    )
+    store.append(sid, "error", "The provider connection was interrupted")
+    panel._render()
+    visible = text_outside_details(panel.transcript.value)
+    assert "Intermediate lookup failed" not in visible
+    assert "Action failed" in visible and "The daemon is unavailable" in visible
+    assert "The provider connection was interrupted" in visible
+    assert panel.transcript.value.index('class="assistant-tool-diagnostics"') < (
+        panel.transcript.value.index('class="assistant-action-result"')
+    )
+    panel.close()
+
+
+def test_tool_diagnostics_are_escaped_and_separate_between_turns(tmp_path):
+    store = SessionStore(tmp_path)
+    panel = AssistantPanel(store=store, autoconnect=False)
+    sid = panel.service.session_id
+    for number in (1, 2):
+        store.append(sid, "user", f"Question {number}")
+        store.append(
+            sid,
+            "tool",
+            json.dumps({"error": f"<script>failure {number}</script>"}),
+            tool="<unsafe-tool>",
+            arguments={"query": "<img src=x onerror=alert(1)>"},
+        )
+        store.append(sid, "assistant", f"Answer {number}")
+    panel._render()
+    markup = panel.transcript.value
+    assert markup.count('class="assistant-tool-diagnostics"') == 2
+    assert "<script>" not in markup and "<unsafe-tool>" not in markup
+    assert "<img src=x" not in markup
+    assert "&lt;script&gt;failure 1&lt;/script&gt;" in markup
+    assert "failure" not in text_outside_details(markup)
+    assert markup.index("failure 1") < markup.index("Answer 1")
+    assert markup.index("Answer 1") < markup.index("failure 2")
+    assert markup.index("failure 2") < markup.index("Answer 2")
+    panel.close()
 
 
 def test_completed_action_replaces_confirmation_and_survives_reload(
